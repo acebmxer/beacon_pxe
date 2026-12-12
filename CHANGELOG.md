@@ -21,8 +21,23 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ### Changed
 
+- **The generated admin password is no longer printed to the log.** On first
+  start with `ADMIN_PASSWORD` blank, the password is saved to
+  `data/initial-admin-password` (readable by root only) and the log says where
+  it is; show it with `docker compose exec web cat /data/initial-admin-password`.
+  The file is deleted once that account's password is changed. A password set
+  in `.env` is no longer printed either. If the file cannot be written, no
+  admin is created and the log says why; the next start tries again.
+
 - **Clearer message for an ISO Beacon cannot boot.** It no longer says to
   set the kernel paths by hand, which no page allows.
+
+### Fixed
+
+- **The health check no longer shows database error text.** `/healthz` needs
+  no login, and when the database could not be reached it returned the raw
+  error message to anyone. It now returns only `{"status": "error"}` with
+  status 503; the error is written to the web container's log.
 
 ## [0.8.1] - 2026-10-25
 

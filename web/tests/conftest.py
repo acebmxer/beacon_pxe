@@ -101,6 +101,9 @@ def client(tmp_path):
     orig_bootroot = app_config.BOOTROOT_DIR
     orig_dnsmasq = app_config.DNSMASQ_DIR
     orig_tftp = app_config.TFTP_DIR
+    orig_data = app_config.DATA_DIR
+    # bootstrap writes the generated first admin password under DATA_DIR.
+    app_config.DATA_DIR = tmp_path
     app_config.BOOTROOT_DIR = tmp_path / "bootroot"
     app_config.DNSMASQ_DIR = tmp_path / "dnsmasq"
     app_config.TFTP_DIR = tmp_path / "tftp"
@@ -133,4 +136,5 @@ def client(tmp_path):
     app_config.BOOTROOT_DIR = orig_bootroot
     app_config.DNSMASQ_DIR = orig_dnsmasq
     app_config.TFTP_DIR = orig_tftp
+    app_config.DATA_DIR = orig_data
     test_engine.dispose()

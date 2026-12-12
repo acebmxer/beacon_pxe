@@ -66,6 +66,20 @@ class TestHealthz:
         assert r.status_code == 200
         assert r.json()["status"] == "ok"
 
+    def test_healthz_error_hides_detail(self, client, monkeypatch):
+        """No login is needed, so a database failure must not leak its text."""
+        from app import db as db_mod
+
+        class _Broken:
+            def connect(self):
+                raise RuntimeError("unable to open /data/pxe.db secret-detail")
+
+        monkeypatch.setattr(db_mod, "engine", _Broken())
+        r = client.get("/healthz")
+        assert r.status_code == 503
+        assert r.json() == {"status": "error"}
+        assert "secret-detail" not in r.text
+
 
 class TestImagesStatus:
     def test_empty_when_no_images(self, client):

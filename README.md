@@ -38,10 +38,11 @@ mkdir -p data/drivers
 docker compose up -d
 ```
 
-If you left `ADMIN_PASSWORD` blank, read the generated one from the logs:
+If you left `ADMIN_PASSWORD` blank, read the generated one from the data folder
+(it is deleted once you change the admin password):
 
 ```bash
-docker compose logs web | grep -i "admin password"
+docker compose exec web cat /data/initial-admin-password
 ```
 
 Open **http://&lt;server-ip&gt;:8080**, log in, and finish the first-run wizard

@@ -432,7 +432,8 @@ docker compose start web
 ```bash
 # 1. compose file + .env in an empty dir; set SERVER_IP / BOOT_INTERFACE
 docker compose up -d
-# 2. log in with the admin password from `docker compose logs web`
+# 2. log in with ADMIN_PASSWORD from .env, or, if it was blank, the password from
+#    `docker compose exec web cat /data/initial-admin-password`
 # 3. Server Settings → Backup & restore → upload beacon-backup.db → confirm
 ```
 

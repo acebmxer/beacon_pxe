@@ -62,4 +62,4 @@ docker compose up -d
 
 echo
 echo -e "${GREEN}Done.${NC} Web UI:  http://$(grep '^SERVER_IP=' .env | cut -d= -f2 || echo localhost):$(grep '^WEB_PORT=' .env | cut -d= -f2 || echo 8080)"
-echo "If you did not set a password, retrieve it with:  docker compose logs web | grep -i 'admin password'"
+echo "If you did not set a password, retrieve it with:  docker compose exec web cat /data/initial-admin-password"

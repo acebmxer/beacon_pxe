@@ -21,8 +21,8 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ### Changed
 
-- **Clearer message for an ISO Beacon cannot boot.** It no longer tells you to
-  set the kernel paths by hand, which no page lets you do.
+- **Clearer message for an ISO Beacon cannot boot.** It no longer says to
+  set the kernel paths by hand, which no page allows.
 
 ## [0.8.1] - 2026-10-25
 

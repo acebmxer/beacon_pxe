@@ -10,6 +10,42 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
+**Beacon now boots ReactOS and LiberNT ISOs, and the first admin password no
+longer appears in the log.** Upgrading needs no changes. On a new install with
+`ADMIN_PASSWORD` blank, read the generated password from
+`data/initial-admin-password` instead of the container log.
+
+### Added
+
+- **ReactOS-family ISOs boot (#66).** Uploading a ReactOS or LiberNT ISO used to
+  end in "Could not locate kernel/initrd in ISO". Beacon now recognises these
+  ISOs and boots the whole ISO over HTTP from the boot menu. The client needs
+  more RAM than the ISO's size, and an ISO whose default boot entry runs from
+  the CD is marked as one that may stop once the system starts. An image that
+  failed this way only needs **Reprocess**.
+
+### Security
+
+- **The generated admin password is no longer printed to the log.** On first
+  start with `ADMIN_PASSWORD` blank, the password is saved to
+  `data/initial-admin-password` (readable by root only) and the log says where
+  it is; show it with `docker compose exec web cat /data/initial-admin-password`.
+  The file is deleted once that account's password is changed. A password set
+  in `.env` is no longer printed either. If the file cannot be written, no
+  admin is created and the log says why; the next start tries again.
+
+- **The health check no longer shows database error text.** `/healthz` needs
+  no login, and when the database could not be reached it returned the raw
+  error message to anyone. It now returns only `{"status": "error"}` with
+  status 503; the error is written to the web container's log.
+
+### Changed
+
+- **Clearer message for an ISO Beacon cannot boot.** It no longer says to
+  set the kernel paths by hand, which no page allows.
+
 ## [0.8.1] - 2026-10-25
 
 **Update checks now offer only newer versions, and fresh installs start and

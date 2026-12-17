@@ -8,7 +8,7 @@
 [![Issues](https://img.shields.io/github/issues/acebmxer/beacon_pxe)](https://github.com/acebmxer/beacon_pxe/issues)
 [![Stars](https://img.shields.io/github/stars/acebmxer/beacon_pxe)](https://github.com/acebmxer/beacon_pxe/stargazers)
 [![Forks](https://img.shields.io/github/forks/acebmxer/beacon_pxe)](https://github.com/acebmxer/beacon_pxe/forks)
-[![Unique cloners](https://img.shields.io/badge/unique%20cloners-205-brightgreen)](https://github.com/acebmxer/beacon_pxe/graphs/traffic)
+[![Unique cloners](https://img.shields.io/badge/unique%20cloners-59-brightgreen)](https://github.com/acebmxer/beacon_pxe/graphs/traffic)
 [![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](web/Dockerfile)
 [![FastAPI](https://img.shields.io/badge/fastapi-web%20console-009688?logo=fastapi&logoColor=white)](web/requirements.txt)
 [![Docker](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
@@ -20,7 +20,7 @@
 
 A self-hosted PXE/iPXE boot server with a login-protected web console. It
 netboots **BIOS and UEFI** clients from a single menu, turns uploaded **ISOs**
-into boot entries (Linux, Windows, XCP-NG), and runs as a small Docker Compose
+into boot entries (Linux, Windows, XCP-NG, ReactOS/LiberNT), and runs as a small Docker Compose
 stack.
 
 ## Quick start
@@ -38,10 +38,11 @@ mkdir -p data/drivers
 docker compose up -d
 ```
 
-If you left `ADMIN_PASSWORD` blank, read the generated one from the logs:
+If you left `ADMIN_PASSWORD` blank, read the generated one from the data folder
+(it is deleted once you change the admin password):
 
 ```bash
-docker compose logs web | grep -i "admin password"
+docker compose exec web cat /data/initial-admin-password
 ```
 
 Open **http://&lt;server-ip&gt;:8080**, log in, and finish the first-run wizard
@@ -63,7 +64,8 @@ Chosen in the wizard, changeable under **Server Settings**:
 
 Upload an `.iso` in the web UI and it becomes a boot-menu entry — the kernel and
 initrd are extracted automatically. Linux, **Windows** (installer via WinPE),
-and **XCP-NG** are supported. Entries can be enabled/disabled and have their boot
+**XCP-NG** and **ReactOS-family** ISOs such as LiberNT (booted whole) are
+supported. Entries can be enabled/disabled and have their boot
 args edited, and several can be ticked to reprocess or delete together. For an installer or live desktop without keeping an ISO, **Add from a
 netboot catalog** keeps just the boot files (and, for a live desktop, its root
 filesystem) for Debian, Ubuntu and its flavours, Fedora and its spins, Rocky Linux,
@@ -81,7 +83,7 @@ highlighted, flagged with a ★, and is the only thing that starts the countdown
 (timeout set under **Server Settings**, `0` disables it). With nothing marked,
 the menu waits for a human instead of booting anything on its own.
 
-Details — per-distro boot args, how Windows/XCP-NG boot, driver staging, the
+Details — per-distro boot args, how Windows/XCP-NG/ReactOS boot, driver staging, the
 service architecture — are in **[docs/guide.md](docs/guide.md)**.
 
 ## Updating

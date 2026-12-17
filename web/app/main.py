@@ -82,8 +82,10 @@ def healthz():
         with _engine.connect() as conn:
             conn.execute(_text("SELECT 1"))
         return JSONResponse({"status": "ok"})
-    except Exception as exc:  # pragma: no cover
-        return JSONResponse({"status": "error", "detail": str(exc)}, status_code=503)
+    except Exception:
+        # The probe needs no login, so the error text stays in the server log.
+        logging.getLogger(__name__).exception("Health check: database unreachable")
+        return JSONResponse({"status": "error"}, status_code=503)
 
 
 # Security headers applied to every response. Scripts are allowed ONLY via a

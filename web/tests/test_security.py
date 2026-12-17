@@ -335,3 +335,87 @@ def test_status_streams_per_user_are_capped(monkeypatch):
     assert resp.status_code == 429
     resp = asyncio.run(images_router.images_sse(_FakeRequest(0), _user(2), _FakeDB()))
     assert resp.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# The first admin password never reaches the log
+# ---------------------------------------------------------------------------
+def _first_admin(monkeypatch, caplog, env_password=""):
+    """Run first-start admin creation on an empty user table."""
+    from app.services import bootstrap
+    monkeypatch.setattr(app_config, "ADMIN_PASSWORD", env_password)
+    db = _session()
+    try:
+        db.query(User).delete()
+        db.commit()
+        caplog.clear()
+        with caplog.at_level("INFO", logger="beacon.bootstrap"):
+            bootstrap._create_first_admin(db)
+        return db.scalars(select(User).where(
+            User.username == app_config.ADMIN_USER)).first()
+    finally:
+        db.close()
+
+
+def test_generated_admin_password_goes_to_a_root_only_file(client, monkeypatch, caplog):
+    from app.auth import verify_password
+    from app.services import bootstrap
+    admin = _first_admin(monkeypatch, caplog)
+    path = bootstrap.initial_password_path()
+    assert path.stat().st_mode & 0o777 == 0o600
+    password = path.read_text().split("password:", 1)[1].strip()
+    assert verify_password(password, admin.password_hash)
+    assert password not in caplog.text
+    assert str(path) in caplog.text
+
+
+def test_password_from_env_is_neither_logged_nor_saved(client, monkeypatch, caplog):
+    from app.services import bootstrap
+    bootstrap.initial_password_path().unlink(missing_ok=True)
+    admin = _first_admin(monkeypatch, caplog, env_password="EnvPassword-123")
+    assert admin is not None
+    assert "EnvPassword-123" not in caplog.text
+    assert not bootstrap.initial_password_path().exists()
+
+
+def test_no_admin_is_made_when_the_password_cannot_be_saved(client, monkeypatch, caplog):
+    monkeypatch.setattr(app_config, "DATA_DIR", Path("/nonexistent/beacon"))
+    assert _first_admin(monkeypatch, caplog) is None
+    assert "No admin account was created" in caplog.text
+
+
+def test_saved_password_is_removed_when_it_is_reset(client, monkeypatch, caplog):
+    from app.services import bootstrap
+    admin = _first_admin(monkeypatch, caplog)
+    _login(client)
+    r = client.post(f"/users/{admin.id}/reset", follow_redirects=False,
+                    data={"password": "AnotherPassword123"})
+    assert r.status_code == 303
+    assert not bootstrap.initial_password_path().exists()
+
+
+def test_saved_password_survives_other_accounts_changes(client, monkeypatch, caplog):
+    from app.services import bootstrap
+    _first_admin(monkeypatch, caplog)
+    _login(client)
+    db = _session()
+    me = db.scalars(select(User).where(User.username == "testadmin")).first().id
+    db.close()
+    client.post(f"/users/{me}/reset", follow_redirects=False,
+                data={"password": "AnotherPassword123"})
+    assert bootstrap.initial_password_path().exists()
+
+
+def test_stale_saved_password_is_removed_on_start(client, monkeypatch, caplog):
+    from app.services import bootstrap
+    _first_admin(monkeypatch, caplog)
+    path = bootstrap.initial_password_path()
+    db = _session()
+    try:
+        bootstrap._drop_stale_initial_password(db)
+        assert path.exists(), "a password that still works is kept"
+        path.write_text("username: admin\npassword: no-longer-valid\n")
+        bootstrap._drop_stale_initial_password(db)
+        assert not path.exists()
+    finally:
+        db.close()

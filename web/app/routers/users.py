@@ -10,6 +10,7 @@ from ..db import get_db
 from ..auth import hash_password, verify_password, get_user_by_name, password_error
 from ..deps import require_admin, require_user, render
 from ..models import User
+from ..services import bootstrap
 from ..services import totp as totp_svc
 
 router = APIRouter()
@@ -63,6 +64,7 @@ def reset_password(user_id: int, request: Request, password: str = Form(...),
     # the new epoch.
     target.session_epoch = (target.session_epoch or 0) + 1
     db.commit()
+    bootstrap.clear_initial_password(target.username)
     if target.id == user.id:
         request.session["ep"] = target.session_epoch
     return RedirectResponse("/users", status_code=303)
@@ -95,6 +97,7 @@ def delete_user(user_id: int, request: Request,
         return users_page(request, user, db, error="Cannot delete the last admin.")
     db.delete(target)
     db.commit()
+    bootstrap.clear_initial_password(target.username)
     return RedirectResponse("/users", status_code=303)
 
 
@@ -126,6 +129,7 @@ def change_own_password(request: Request, current_password: str = Form(...),
     # one making the change by adopting the new epoch.
     user.session_epoch = (user.session_epoch or 0) + 1
     db.commit()
+    bootstrap.clear_initial_password(user.username)
     request.session["ep"] = user.session_epoch
     return render(request, db, "profile.html", active="profile",
                   ok="Password updated.", error="", totp_uri=None, totp_qr=None, new_totp_secret=None)

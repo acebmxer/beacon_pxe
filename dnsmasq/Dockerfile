@@ -63,7 +63,18 @@ RUN mkdir -p config/local \
 # highlight.  Plain text mode decodes the arrow keys correctly.
 # BIOS target is ipxe.pxe (full native drivers), not undionly.kpxe (UNDI-only,
 # no native USB).  ipxe.efi already supports native drivers under UEFI.
-RUN make -j"$(nproc)" EMBED=chain.ipxe bin/ipxe.pxe bin-x86_64-efi/ipxe.efi
+#
+# UEFI build leaves out iPXE's own "golan" driver (Mellanox ConnectX-4 and
+# newer, e.g. ConnectX-4 Lx). With it, iPXE takes the card over from the
+# firmware and then gets no DHCP answer ("No configuration methods succeeded"),
+# although the card's own firmware driver works fine. Without it, iPXE uses the
+# firmware's driver for those cards (as iPXE does for any card it has no driver
+# for) and every other card keeps its native driver. Done with a wrapper
+# makefile so no tracked iPXE file is patched. Do not add a second copy of this
+# list elsewhere.
+RUN printf 'include Makefile\nDRIVERS_ipxe := $(filter-out golan,$(DRIVERS_ipxe))\n' > nogolan.mk \
+    && make -j"$(nproc)" EMBED=chain.ipxe bin/ipxe.pxe \
+    && make -f nogolan.mk -j"$(nproc)" EMBED=chain.ipxe bin-x86_64-efi/ipxe.efi
 
 # ---------------------------------------------------------------------------
 # Stage 2: dnsmasq (proxyDHCP/DHCP + TFTP) with the binaries baked into /tftp.

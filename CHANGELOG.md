@@ -10,6 +10,17 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ## [Unreleased]
 
+### Fixed
+
+- **UEFI PCs with a Mellanox ConnectX-4 or newer network card (for example
+  ConnectX-4 Lx) reach the boot menu (#77).** The card's own firmware loaded
+  `ipxe.efi`, then iPXE took the card over with its own driver and got no DHCP
+  answer ("No configuration methods succeeded"), so the menu never appeared.
+  `ipxe.efi` now leaves that driver out, so iPXE uses the card's firmware
+  driver. Every other network card keeps the driver it had. Rebuild the
+  `dnsmasq` image (`docker compose pull && docker compose up -d`). Legacy BIOS
+  boot is unchanged.
+
 ## [0.9.0] - 2026-12-16
 
 **Beacon now boots ReactOS and LiberNT ISOs, and the first admin password no

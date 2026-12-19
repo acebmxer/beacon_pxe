@@ -309,6 +309,13 @@ XCPNG_FILES = {
 # "install" label (without the serial console). `netinstall` tells the installer
 # to fetch its packages from a network repo it prompts for (or an answerfile).
 XCPNG_DOM0_ARGS = "netinstall console=tty0"
+# A full ISO carries its own packages. Beacon unpacks them under repo/ and the
+# installer reads them over HTTP, so `netinstall` is left out (it would make the
+# installer ask for an internet mirror). no-repo-gpgcheck is on the ISO's own
+# isolinux.cfg labels: the ISO's repository metadata is not signed.
+XCPNG_DOM0_ARGS_REPO = "no-repo-gpgcheck console=tty0"
+# Where the unpacked package tree sits inside the image's extract directory.
+XCPNG_REPO_SUBDIR = "repo"
 XCPNG_XEN_ARGS = "dom0_max_vcpus=1-16 dom0_mem=max:8192M console=vga"
 
 # GRUB modules baked into the standalone UEFI binary: efinet+http to fetch the
@@ -354,10 +361,60 @@ def _build_xcpng_grub(img: Image, dest_dir: Path, dom0_args: str,
     )
 
 
-def _process_xcpng(db, img: Image, iso: Path) -> None:
-    """Extract the XCP-NG Xen multiboot files and build the UEFI GRUB chainload."""
+def _xcpng_repo_members(entries: list[str]) -> list[str]:
+    """Top-level ISO members that make up an XCP-NG package repository
+    (.treeinfo, repodata/, Packages/, the signing keys), named as the ISO lists
+    them. Empty when the ISO is not a full one (a netinstall ISO has no packages).
+    """
+    found: dict[str, str] = {}
+    for entry in entries:
+        name = entry[2:] if entry.startswith("./") else entry
+        top = name.split("/", 1)[0]
+        low = top.lower()
+        if low in (".treeinfo", "repodata", "packages") or (
+                "/" not in name.rstrip("/") and low.startswith("rpm-gpg-key")):
+            found.setdefault(low, entry[:len(entry) - len(name)] + top)
+    if not {".treeinfo", "repodata", "packages"} <= found.keys():
+        return []
+    if not any(e.lower().lstrip("./").rstrip("/") == "repodata/repomd.xml"
+               for e in entries):
+        return []
+    return list(found.values())
+
+
+def _extract_xcpng_repo(iso: Path, members: list[str], dest: Path) -> None:
+    """Unpack the ISO's package repository into dest for nginx to serve."""
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    # "--" ends option parsing: member names come from the ISO.
+    subprocess.run(["bsdtar", "-xf", str(iso), "-C", str(dest), "--", *members],
+                   check=True, capture_output=True, text=True)
+    _drop_escaping_links(dest)
+
+
+def _xcpng_repo_message(server_ip: str, image_id: int) -> str:
+    """What the Images page says about a full ISO: the source to pick and the
+    address to enter in the installer (neither can be pre-filled)."""
+    url = f"http://{server_ip or '<Beacon server IP>'}/{EXTRACT_SUBDIR}/{image_id}/{XCPNG_REPO_SUBDIR}"
+    return ("Extracted Xen multiboot + built UEFI GRUB chainloader; installs from the "
+            "packages in this ISO. In the installer choose HTTP or FTP (not Local "
+            f"media, which is pre-selected), then enter {url}")
+
+
+def _process_xcpng(db, img: Image, iso: Path, entries: list[str]) -> None:
+    """Extract the XCP-NG Xen multiboot files and build the UEFI GRUB chainload.
+
+    A full ISO (it has its own packages) also gets its package tree unpacked for
+    HTTP and boots without `netinstall`; a netinstall ISO keeps `netinstall`.
+    """
     dest_dir = config.BOOTROOT_DIR / EXTRACT_SUBDIR / str(img.id)
-    dom0_args = img.boot_args or XCPNG_DOM0_ARGS
+    repo_members = _xcpng_repo_members(entries)
+    # Arguments the user edited are kept across Reprocess; the two defaults are
+    # not edits, so an image made before full ISOs had a repo moves to the new one.
+    default_args = XCPNG_DOM0_ARGS_REPO if repo_members else XCPNG_DOM0_ARGS
+    edited = img.boot_args and img.boot_args not in (XCPNG_DOM0_ARGS,
+                                                     XCPNG_DOM0_ARGS_REPO)
+    dom0_args = img.boot_args if edited else default_args
     server_ip = all_settings(db).get("server_ip", "")
     # Clean slate so a reprocess never leaves stale files behind.
     shutil.rmtree(dest_dir, ignore_errors=True)
@@ -366,6 +423,9 @@ def _process_xcpng(db, img: Image, iso: Path) -> None:
         _extract_gunzip(iso, "boot/xen.gz", dest_dir / "xen")
         for member, name in XCPNG_FILES.items():
             _extract_one(iso, member, dest_dir / name)
+        if repo_members:
+            netboot.check_stop()
+            _extract_xcpng_repo(iso, repo_members, dest_dir / XCPNG_REPO_SUBDIR)
         _build_xcpng_grub(img, dest_dir, dom0_args, server_ip)
     except subprocess.CalledProcessError as e:
         img.status = "error"
@@ -380,7 +440,8 @@ def _process_xcpng(db, img: Image, iso: Path) -> None:
     img.initrd_path = f"{EXTRACT_SUBDIR}/{img.id}/vmlinuz"
     img.boot_args = dom0_args
     img.status = "ready"
-    img.message = "Extracted Xen multiboot + built UEFI GRUB chainloader"
+    img.message = (_xcpng_repo_message(server_ip, img.id) if repo_members
+                   else "Extracted Xen multiboot + built UEFI GRUB chainloader")
     db.commit()
 
 
@@ -1166,7 +1227,7 @@ def process_image(image_id: int) -> None:
 
         if family == "xcpng":
             # Xen multiboot installer; handled separately from Linux kernel+initrd.
-            _process_xcpng(db, img, iso)
+            _process_xcpng(db, img, iso, entries)
             ipxe.render(db)
             log.info("Image %s ready (%s)", img.name, family)
             return
@@ -1486,6 +1547,11 @@ def rebuild_xcpng_grub_all(db) -> None:
                               server_ip)
         except subprocess.CalledProcessError as e:
             log.warning("Rebuilding XCP-NG GRUB for %s failed: %s", img.name, e)
+            continue
+        if (dest_dir / XCPNG_REPO_SUBDIR / "repodata").is_dir():
+            # The address the installer asks for carries the server IP.
+            img.message = _xcpng_repo_message(server_ip, img.id)
+            db.commit()
 
 
 def rebuild_windows_setup_all(db) -> int:

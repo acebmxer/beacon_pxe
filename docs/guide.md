@@ -295,13 +295,26 @@ fetch needs internet from the Beacon host — offline networks upload instead.
 
 ## XCP-NG
 
-Use the **netinstall** ISO (`xcp-ng-<ver>-netinstall.iso`); the full ISO stops at
-*"base installation repository was not found"*. XCP-NG is Xen-based and boots via
+Upload either kind of XCP-NG ISO. XCP-NG is Xen-based and boots via
 multiboot, which iPXE can't do under UEFI, so Beacon builds a self-contained GRUB
 EFI binary per image (`grub-mkstandalone`) and chainloads it; GRUB fetches
 `xen.gz`, `vmlinuz`, and `install.img` over HTTP. The server IP is baked into that
-binary, so changing **Server IP** rebuilds it. Pass an answerfile via boot args
-for unattended installs (`answerfile=http://.../answerfile.xml install`).
+binary, so changing **Server IP** rebuilds it.
+
+- **Full ISO** (it has `Packages/` and `repodata/`): Beacon also unpacks the
+  packages under `os/<id>/repo` and starts the installer without `netinstall`, so
+  nothing is downloaded from the internet. This is the way to install a release
+  with no netinstall mirror, such as an alpha. In the installer, choose
+  **HTTP or FTP** (not **Local media**, which is pre-selected and finds no disc
+  over the network), then enter the address shown on the image's row on the Images page (`http://<server IP>/os/<id>/repo`); the
+  installer cannot be pre-filled. The unpacked packages take about as much disk
+  space as the ISO. **Reprocess** an image uploaded before this was added.
+- **Netinstall ISO** (`xcp-ng-<ver>-netinstall.iso`, no packages): the installer is
+  started with `netinstall` and asks for the mirror's address.
+
+Edit the image's boot args to pass an answerfile for unattended installs
+(`answerfile=http://.../answerfile.xml install`); edited args are kept on
+Reprocess.
 
 ## ReactOS and LiberNT
 

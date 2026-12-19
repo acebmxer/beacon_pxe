@@ -10,6 +10,21 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ## [Unreleased]
 
+### Added
+
+- **A full XCP-ng ISO installs from the packages inside it, with no internet
+  mirror (#79).** Beacon always started the XCP-ng installer with
+  `netinstall`, so it asked for a mirror address even when the uploaded ISO
+  carried every package, which stops a release with no netinstall mirror (such
+  as the 9.0 alpha). Beacon now unpacks such an ISO's package tree and serves it
+  over HTTP, and starts the installer without `netinstall`. In the installer
+  choose **HTTP or FTP** (not **Local media**, which is pre-selected and cannot
+  work over the network), then enter the address shown on the image's row on the
+  Images page (`http://<server IP>/os/<id>/repo`); the installer cannot be
+  pre-filled. **Reprocess** an XCP-ng ISO uploaded before this change to switch
+  it over; its package tree adds about the ISO's size in disk space. Netinstall
+  ISOs and catalog entries are unchanged, and boot arguments you edited are kept.
+
 ### Fixed
 
 - **A KVM-over-USB keyboard (for example NanoKVM PCIe) works at the boot menu

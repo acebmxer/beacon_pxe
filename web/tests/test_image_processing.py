@@ -506,3 +506,108 @@ def test_restart_keeps_a_reactos_iso_ready_while_the_iso_is_there(reactos_iso,
     img = _image(img.id)
     assert img.status == image_svc.NEEDS_REPROCESS
     assert "upload the ISO again" in img.message
+
+
+# --- XCP-ng full ISO installs from its own packages (#79) -------------------
+
+# Members as bsdtar lists the XCP-ng 9.0 alpha ISO (no "./" prefix).
+_XCPNG_NETINSTALL = [
+    ".", "boot", "boot/xen.gz", "boot/vmlinuz", "install.img", ".treeinfo",
+    "EFI", "EFI/xenserver",
+]
+_XCPNG_FULL = _XCPNG_NETINSTALL + [
+    "repodata", "repodata/repomd.xml", "Packages", "Packages/bash-5.2.rpm",
+    "RPM-GPG-KEY-xcpng",
+]
+
+
+@pytest.fixture
+def xcpng_iso(fake_iso, monkeypatch):
+    """Process an XCP-ng ISO with the Xen extraction and GRUB build stubbed;
+    returns (image, repo members unpacked or None, GRUB dom0 arguments)."""
+    def run(entries, boot_args=None):
+        unpacked, grub = [], []
+        monkeypatch.setattr(image_svc, "_extract_gunzip",
+                            lambda iso, member, dest: None)
+        monkeypatch.setattr(
+            image_svc, "_extract_xcpng_repo",
+            lambda iso, members, dest: unpacked.append((members, dest)))
+        monkeypatch.setattr(
+            image_svc, "_build_xcpng_grub",
+            lambda img, dest_dir, dom0_args, server_ip: grub.append(dom0_args))
+        monkeypatch.setattr(image_svc, "all_settings",
+                            lambda db: {"server_ip": "192.0.2.10"})
+        (app_config.IMAGE_DIR / "fedora.iso").write_bytes(b"iso")
+        monkeypatch.setattr(image_svc, "_list_iso", lambda iso: entries)
+        img = _seed_image(status="pending", filename="fedora.iso",
+                          kernel_path=None, initrd_path=None, boot_args=boot_args)
+        image_svc.process_image(img.id)
+        return _image(img.id), unpacked, grub
+    return run
+
+
+def test_xcpng_full_iso_boots_without_netinstall_and_serves_its_packages(xcpng_iso):
+    img, unpacked, grub = xcpng_iso(_XCPNG_FULL)
+    assert img.status == "ready", img.message
+    assert img.os_family == "xcpng"
+    assert img.boot_args == image_svc.XCPNG_DOM0_ARGS_REPO == grub[0]
+    assert "netinstall" not in img.boot_args
+    (members, dest), = unpacked
+    assert set(members) == {".treeinfo", "repodata", "Packages", "RPM-GPG-KEY-xcpng"}
+    assert dest.name == "repo" and dest.parent.name == str(img.id)
+    assert f"http://192.0.2.10/os/{img.id}/repo" in img.message
+
+
+def test_xcpng_netinstall_iso_keeps_netinstall_and_unpacks_nothing(xcpng_iso):
+    img, unpacked, grub = xcpng_iso(_XCPNG_NETINSTALL)
+    assert img.status == "ready", img.message
+    assert img.boot_args == image_svc.XCPNG_DOM0_ARGS == grub[0]
+    assert unpacked == []
+
+
+def test_reprocessing_a_full_xcpng_iso_drops_the_old_default_netinstall(xcpng_iso):
+    """An image made before full ISOs used their own packages stored the old
+    default; that is not an edit, so Reprocess moves it to the new one."""
+    img, _, _ = xcpng_iso(_XCPNG_FULL, boot_args=image_svc.XCPNG_DOM0_ARGS)
+    assert img.boot_args == image_svc.XCPNG_DOM0_ARGS_REPO
+
+
+def test_reprocessing_keeps_edited_xcpng_boot_args(xcpng_iso):
+    args = "netinstall console=tty0 answerfile=http://192.0.2.10/a.xml install"
+    img, _, grub = xcpng_iso(_XCPNG_FULL, boot_args=args)
+    assert img.boot_args == args == grub[0]
+
+
+def test_xcpng_repo_members_follow_the_isos_own_spelling():
+    prefixed = ["./" + e for e in _XCPNG_FULL[1:]]
+    assert set(image_svc._xcpng_repo_members(prefixed)) == {
+        "./.treeinfo", "./repodata", "./Packages", "./RPM-GPG-KEY-xcpng"}
+    # An ISO with packages but no repository metadata is not usable as one.
+    assert image_svc._xcpng_repo_members(
+        _XCPNG_NETINSTALL + ["Packages", "Packages/a.rpm"]) == []
+
+
+def test_xcpng_repo_unpack_keeps_the_repo_and_leaves_the_rest(tmp_path):
+    import io
+    import tarfile
+    iso = tmp_path / "x.tar"
+    with tarfile.open(iso, "w") as tar:
+        def add(name, data=b"x"):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        add("./.treeinfo")
+        add("./repodata/repomd.xml")
+        add("./Packages/a.rpm")
+        add("./install.img")
+        link = tarfile.TarInfo("./Packages/evil")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        tar.addfile(link)
+    dest = tmp_path / "repo"
+    image_svc._extract_xcpng_repo(
+        iso, ["./.treeinfo", "./repodata", "./Packages"], dest)
+    assert (dest / ".treeinfo").is_file()
+    assert (dest / "repodata" / "repomd.xml").is_file()
+    assert (dest / "Packages" / "a.rpm").is_file()
+    assert not (dest / "install.img").exists()
+    assert not (dest / "Packages" / "evil").is_symlink()

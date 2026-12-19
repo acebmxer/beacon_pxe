@@ -12,6 +12,13 @@ to do differently. Internal refactors that change nothing observable are omitted
 
 ### Fixed
 
+- **A KVM-over-USB keyboard (for example NanoKVM PCIe) works at the boot menu
+  on UEFI PCs (#78).** The keyboard worked in the firmware setup but stopped
+  responding once the Beacon menu loaded. `ipxe.efi` no longer takes the USB
+  controllers over from the firmware, so the firmware's own keyboard driver
+  keeps running. The one change: a USB network adapter must be one the PC's
+  firmware supports itself. Legacy BIOS boot is unchanged. Rebuild the
+  `dnsmasq` image (`docker compose pull && docker compose up -d`).
 - **UEFI PCs with a Mellanox ConnectX-4 or newer network card (for example
   ConnectX-4 Lx) reach the boot menu (#77).** The card's own firmware loaded
   `ipxe.efi`, then iPXE took the card over with its own driver and got no DHCP

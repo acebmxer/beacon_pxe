@@ -7,13 +7,15 @@
 # next-server + filename. Building (vs downloading boot.ipxe.org binaries) is what
 # lets us embed that script and guarantees matching BIOS + UEFI binaries.
 #
-# We enable iPXE's native USB host-controller + HID keyboard drivers (see the
-# config override below) so iPXE drives the USB keyboard ITSELF instead of
-# depending on the firmware's legacy USB support. On machines whose UEFI/BIOS
-# never enumerates the USB keyboard pre-OS (no Caps/Num lock LEDs, dead keys at
-# the boot menu), this is what makes the keyboard work. Because native USB needs
-# real NIC + USB drivers, the BIOS target is ipxe.pxe, NOT undionly.kpxe:
-# undionly is UNDI-only and carries no native drivers, so it can't drive USB.
+# In the legacy BIOS build we enable iPXE's native USB host-controller and HID
+# keyboard drivers (see the config override below), so iPXE
+# drives the USB keyboard ITSELF instead of depending on the firmware's legacy
+# USB support. On BIOS machines whose firmware never enumerates the USB keyboard
+# pre-OS (no Caps/Num lock LEDs, dead keys at the boot menu), this is what makes
+# the keyboard work. Because native USB needs real NIC + USB drivers, the BIOS
+# target is ipxe.pxe, NOT undionly.kpxe: undionly is UNDI-only and carries no
+# native drivers, so it can't drive USB. The UEFI build has no native USB: the
+# firmware's own keyboard driver is used.
 # ---------------------------------------------------------------------------
 FROM debian:bookworm-slim AS ipxe
 # Which iPXE revision to build (branch, tag, or commit).
@@ -48,14 +50,19 @@ set menu-url http://${next-server}/boot.ipxe
 isset ${proxydhcp/next-server} && set menu-url http://${proxydhcp/next-server}/boot.ipxe ||
 chain ${menu-url} || shell
 IPXE
-# Enable iPXE's native USB stack + HID keyboard so the boot menu works on
+# Enable iPXE's native USB stack + HID keyboard (BIOS build only) so the boot menu works on
 # machines whose firmware doesn't hand a USB keyboard to the pre-OS environment.
 # USB_HCD_* are the host-controller drivers (xHCI = USB3, the one modern desktops
 # use; EHCI/UHCI for older ports); USB_KEYBOARD is the HID keyboard driver and is
 # commented out in mainline iPXE by default.  config/local/ is iPXE's supported
 # override dir, so we don't patch tracked headers.
+# UEFI build: no native USB at all. iPXE's EFI build otherwise takes the USB
+# controllers away from the firmware when it starts, and a NanoKVM PCIe keyboard
+# that worked in the firmware went dead at the boot menu (#78). With iPXE leaving
+# the controllers alone, the firmware's own USB keyboard driver keeps running. The cost: iPXE's own USB network drivers are not in the UEFI
+# build, so a USB network adapter has to be one the firmware itself supports.
 RUN mkdir -p config/local \
-    && printf '#define USB_HCD_XHCI\n#define USB_HCD_EHCI\n#define USB_HCD_UHCI\n#define USB_KEYBOARD\n' \
+    && printf '#if defined ( PLATFORM_efi )\n#undef USB_HCD_XHCI\n#undef USB_HCD_EHCI\n#undef USB_HCD_UHCI\n#undef USB_KEYBOARD\n#else\n#define USB_HCD_XHCI\n#define USB_HCD_EHCI\n#define USB_HCD_UHCI\n#define USB_KEYBOARD\n#endif\n' \
         > config/local/usb.h
 # Build with iPXE's default plain VGA text console.  CONSOLE_FRAMEBUFFER is left
 # off on purpose: in framebuffer mode iPXE's keypress decoding drops the ANSI

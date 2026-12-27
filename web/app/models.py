@@ -1,5 +1,6 @@
 """Database models: User, Setting, Image, CatalogEntry, BootEvent, SeenClient,
 LoginLockout."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import String, Integer, DateTime, Text, Float
@@ -32,8 +33,9 @@ class User(Base):
     totp_enabled: Mapped[int] = mapped_column(Integer, default=0)
     # Opaque Bearer token for API / scripted access. Generated on demand; NULL
     # means no token has been issued. Unique so the lookup is an index scan.
-    api_token: Mapped[str | None] = mapped_column(String(128), nullable=True,
-                                                   unique=True, default=None)
+    api_token: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, unique=True, default=None
+    )
 
     @property
     def is_admin(self) -> bool:
@@ -49,6 +51,7 @@ class LoginLockout(Base):
     once the lockout expires both are reset on the next successful login.
     All times are Unix epoch floats (wall clock, not monotonic).
     """
+
     __tablename__ = "login_lockouts"
 
     ip: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -60,6 +63,7 @@ class LoginLockout(Base):
 
 class Setting(Base):
     """Simple key/value store for mutable server configuration."""
+
     __tablename__ = "settings"
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -75,6 +79,7 @@ class BootEvent(Base):
     files and the web app never sees those requests, so this is how we count
     deployments.
     """
+
     __tablename__ = "boot_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -95,6 +100,7 @@ class SeenClient(Base):
     the dashboard. Kept apart from BootEvent so it never counts as a deployment,
     and one row per MAC so it can't grow without bound.
     """
+
     __tablename__ = "seen_clients"
 
     mac: Mapped[str] = mapped_column(String(32), primary_key=True)
@@ -104,21 +110,24 @@ class SeenClient(Base):
 
 class Image(Base):
     """An uploaded OS image (ISO) and its extracted boot files."""
+
     __tablename__ = "images"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(128))
-    filename: Mapped[str] = mapped_column(String(255))          # ISO file on disk
-    os_family: Mapped[str] = mapped_column(String(32), default="linux")  # linux|windows|xcpng|reactos
+    filename: Mapped[str] = mapped_column(String(255))  # ISO file on disk
+    os_family: Mapped[str] = mapped_column(
+        String(32), default="linux"
+    )  # linux|windows|xcpng|reactos
     # Extraction lifecycle: pending|processing|ready|error|needs_reprocess
     # (needs_reprocess is set at startup when a ready image's extracted files
     # are gone -- see services.images.reconcile_statuses), plus deleting for an
     # image deleted while its run was going (services.images.delete_image)
     status: Mapped[str] = mapped_column(String(16), default="pending")
-    message: Mapped[str] = mapped_column(Text, default="")      # error/info detail
-    kernel_path: Mapped[str] = mapped_column(String(255), default="")   # rel to bootroot
+    message: Mapped[str] = mapped_column(Text, default="")  # error/info detail
+    kernel_path: Mapped[str] = mapped_column(String(255), default="")  # rel to bootroot
     initrd_path: Mapped[str] = mapped_column(String(255), default="")
-    boot_args: Mapped[str] = mapped_column(Text, default="")    # extra kernel cmdline
+    boot_args: Mapped[str] = mapped_column(Text, default="")  # extra kernel cmdline
     enabled: Mapped[int] = mapped_column(Integer, default=1)
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
@@ -148,6 +157,7 @@ class CatalogEntry(Base):
     (validated by services.netboot.validate_entry). Kept in the database so a
     backup carries it.
     """
+
     __tablename__ = "catalog_entries"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)

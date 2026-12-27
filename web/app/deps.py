@@ -1,4 +1,5 @@
 """Auth dependencies and shared template context."""
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -39,12 +40,10 @@ def _user_by_token(db: Session, authorization: str | None) -> User | None:
     """Return a User if the request carries a valid Bearer token, else None."""
     if not authorization or not authorization.startswith("Bearer "):
         return None
-    token = authorization[len("Bearer "):]
+    token = authorization[len("Bearer ") :]
     if not token:
         return None
-    return db.execute(
-        select(User).where(User.api_token == token)
-    ).scalar_one_or_none()
+    return db.execute(select(User).where(User.api_token == token)).scalar_one_or_none()
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
@@ -76,8 +75,9 @@ def require_user(request: Request, db: Session = Depends(get_db)) -> User:
 def require_admin(request: Request, db: Session = Depends(get_db)) -> User:
     user = require_user(request, db)
     if not user.is_admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Admin privileges required")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required"
+        )
     return user
 
 

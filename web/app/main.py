@@ -1,4 +1,5 @@
 """FastAPI application entrypoint."""
+
 import json
 import logging
 import secrets
@@ -16,8 +17,7 @@ from .db import init_db, SessionLocal
 from .deps import RedirectException, _user_by_token
 from .store import get_setting
 from .services import bootstrap
-from .routers import (auth, dashboard, settings, images, drivers, users, setup,
-                      track, updates)
+from .routers import auth, dashboard, settings, images, drivers, users, setup, track, updates
 from .services import updates as update_svc
 
 
@@ -62,8 +62,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Beacon", docs_url=None, redoc_url=None, lifespan=lifespan)
 
-app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")),
-          name="static")
+app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
 
 # Bounce unauthenticated users (raised from require_user) to the login page.
@@ -78,6 +77,7 @@ def healthz():
     """Liveness probe: verifies the process is up and the DB is reachable."""
     from sqlalchemy import text as _text
     from .db import engine as _engine
+
     try:
         with _engine.connect() as conn:
             conn.execute(_text("SELECT 1"))
@@ -157,8 +157,7 @@ async def csrf_and_anonymous_post_guard(request: Request, call_next):
         source = request.headers.get("origin") or request.headers.get("referer")
         if source is not None and urlparse(source).netloc not in _request_hosts(request):
             return PlainTextResponse("Cross-origin request refused.", status_code=403)
-        if (not request.url.path.startswith(_ANONYMOUS_POSTS)
-                and not request.session.get("uid")):
+        if not request.url.path.startswith(_ANONYMOUS_POSTS) and not request.session.get("uid"):
             db = SessionLocal()
             try:
                 token_user = _user_by_token(db, request.headers.get("authorization"))
@@ -170,8 +169,7 @@ async def csrf_and_anonymous_post_guard(request: Request, call_next):
 
 
 # Force the first-run wizard until it's completed.
-_EXEMPT_PREFIXES = ("/login", "/logout", "/setup", "/static", "/theme", "/track",
-                    "/healthz")
+_EXEMPT_PREFIXES = ("/login", "/logout", "/setup", "/static", "/theme", "/track", "/healthz")
 
 
 @app.middleware("http")
@@ -200,9 +198,13 @@ async def first_run_redirect(request: Request, call_next):
 # https_only adds the Secure flag so the browser only returns the cookie over
 # HTTPS. Off by default (plain-HTTP trusted LAN); enabled via SESSION_SECURE when
 # Beacon is behind a TLS-terminating proxy.
-app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY,
-                   max_age=60 * 60 * 12, same_site="lax",
-                   https_only=config.SESSION_SECURE)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.SECRET_KEY,
+    max_age=60 * 60 * 12,
+    same_site="lax",
+    https_only=config.SESSION_SECURE,
+)
 
 
 app.include_router(auth.router)

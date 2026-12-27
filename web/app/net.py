@@ -7,6 +7,7 @@ X-Forwarded-For only when the immediate peer is a configured proxy, and we take
 the *last* hop the proxy appended (the address it saw), not the client-supplied
 leftmost entry, which anyone can spoof.
 """
+
 from __future__ import annotations
 
 import ipaddress

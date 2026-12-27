@@ -1,11 +1,11 @@
 """Server settings: DHCP mode, services, boot menu, theme, backup/restore."""
+
 import os
 import shutil
 import tempfile
 from urllib.parse import urlparse
 
-from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, Request,
-                     UploadFile)
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -23,23 +23,39 @@ router = APIRouter()
 # Settings the form is allowed to write, with simple coercion.
 BOOL_KEYS = {"svc_dhcp", "svc_tftp", "svc_http", "netboot_show_eol", "netboot_show_prerelease"}
 TEXT_KEYS = {
-    "server_ip", "boot_interface", "dhcp_mode", "dhcp_range_start",
-    "dhcp_range_end", "dhcp_subnet_mask", "dhcp_gateway", "dhcp_dns",
-    "menu_title", "theme", "boot_timeout",
+    "server_ip",
+    "boot_interface",
+    "dhcp_mode",
+    "dhcp_range_start",
+    "dhcp_range_end",
+    "dhcp_subnet_mask",
+    "dhcp_gateway",
+    "dhcp_dns",
+    "menu_title",
+    "theme",
+    "boot_timeout",
 }
 
 
 @router.get("/settings")
-def settings_page(request: Request, user: User = Depends(require_admin),
-                  db: Session = Depends(get_db)):
-    return render(request, db, "settings.html",
-                  active="settings", settings=all_settings(db), saved=False,
-                  restore_notice=restore_svc.current_notice(db))
+def settings_page(
+    request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    return render(
+        request,
+        db,
+        "settings.html",
+        active="settings",
+        settings=all_settings(db),
+        saved=False,
+        restore_notice=restore_svc.current_notice(db),
+    )
 
 
 @router.post("/settings")
-async def settings_save(request: Request, user: User = Depends(require_admin),
-                        db: Session = Depends(get_db)):
+async def settings_save(
+    request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
     form = await request.form()
     for key in TEXT_KEYS:
         if key in form:
@@ -64,14 +80,21 @@ async def settings_save(request: Request, user: User = Depends(require_admin),
     image_svc.rebuild_xcpng_grub_all(db)
     # Windows WinPE setup script also bakes in the server IP for its SMB mount.
     image_svc.rebuild_windows_setup_all(db)
-    return render(request, db, "settings.html",
-                  active="settings", settings=all_settings(db), saved=True,
-                  restore_notice=restore_svc.current_notice(db))
+    return render(
+        request,
+        db,
+        "settings.html",
+        active="settings",
+        settings=all_settings(db),
+        saved=True,
+        restore_notice=restore_svc.current_notice(db),
+    )
 
 
 @router.post("/theme")
-def toggle_theme(request: Request, user: User = Depends(require_user),
-                 db: Session = Depends(get_db)):
+def toggle_theme(
+    request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)
+):
     """Quick global light/dark toggle from the navbar."""
     current = all_settings(db).get("theme", "dark")
     set_setting(db, "theme", "light" if current == "dark" else "dark")
@@ -108,9 +131,9 @@ def backup(background: BackgroundTasks, user: User = Depends(require_admin)):
 
 
 @router.post("/api/restore/preview")
-async def restore_preview(file: UploadFile = File(...),
-                          user: User = Depends(require_admin),
-                          db: Session = Depends(get_db)):
+async def restore_preview(
+    file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
     """Stage an uploaded backup and report what restoring it would do.
 
     Writes nothing but the staged file: the live database is untouched until
@@ -124,7 +147,8 @@ async def restore_preview(file: UploadFile = File(...),
                 if size > restore_svc.MAX_UPLOAD_BYTES:
                     raise restore_svc.RestoreError(
                         "That file is far larger than any Beacon database. "
-                        "Upload beacon-backup.db, not an image or an archive.")
+                        "Upload beacon-backup.db, not an image or an archive."
+                    )
                 out.write(chunk)
 
         preview = restore_svc.build_preview(db, restore_svc.STAGED_PATH)
@@ -139,16 +163,18 @@ async def restore_preview(file: UploadFile = File(...),
         return JSONResponse({"error": str(exc)}, status_code=400)
     except OSError as exc:
         restore_svc.clear_staged()
-        return JSONResponse({"error": f"Could not stage the upload: {exc}"},
-                            status_code=500)
+        return JSONResponse({"error": f"Could not stage the upload: {exc}"}, status_code=500)
 
     return JSONResponse(preview)
 
 
 @router.post("/api/restore/apply")
-def restore_apply(background: BackgroundTasks, token: str = Form(...),
-                  user: User = Depends(require_admin),
-                  db: Session = Depends(get_db)):
+def restore_apply(
+    background: BackgroundTasks,
+    token: str = Form(...),
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     """Replace the live database with the staged backup, then restart.
 
     The token ties this to the file the admin actually previewed, so a second
@@ -156,15 +182,18 @@ def restore_apply(background: BackgroundTasks, token: str = Form(...),
     """
     if not restore_svc.STAGED_PATH.exists():
         return JSONResponse(
-            {"error": "No backup is staged. Choose a file and preview it first."},
-            status_code=400)
+            {"error": "No backup is staged. Choose a file and preview it first."}, status_code=400
+        )
 
     if token != restore_svc.token_for(restore_svc.STAGED_PATH):
         restore_svc.clear_staged()
         return JSONResponse(
-            {"error": "The staged file changed since it was previewed. "
-                      "Upload it again and re-check the preview."},
-            status_code=409)
+            {
+                "error": "The staged file changed since it was previewed. "
+                "Upload it again and re-check the preview."
+            },
+            status_code=409,
+        )
 
     try:
         result = restore_svc.apply(db, restore_svc.STAGED_PATH)
@@ -187,8 +216,7 @@ def restore_cancel(user: User = Depends(require_admin)):
 
 
 @router.post("/api/restore/dismiss")
-def restore_dismiss(user: User = Depends(require_admin),
-                    db: Session = Depends(get_db)):
+def restore_dismiss(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Clear the post-restart restore notice."""
     restore_svc.clear_notice(db)
     return JSONResponse({"ok": True})

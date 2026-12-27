@@ -4,6 +4,7 @@ All mutable runtime settings (DHCP mode, theme, service toggles, ...) live in th
 database (see models.Setting). This module only holds process-level config read
 from the environment at startup.
 """
+
 import os
 import secrets
 from pathlib import Path
@@ -58,13 +59,13 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "").strip() or secrets.token_hex(32)
 # Mark the session cookie Secure (browser only sends it over HTTPS). Off by
 # default so the trusted-LAN plain-HTTP flow keeps working; set SESSION_SECURE=
 # true when Beacon is served through a TLS-terminating reverse proxy.
-SESSION_SECURE = os.environ.get("SESSION_SECURE", "").strip().lower() in (
-    "1", "true", "yes", "on")
+SESSION_SECURE = os.environ.get("SESSION_SECURE", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _parse_trusted_proxies(raw: str) -> list[str]:
     """Split a comma/space-separated list of proxy IPs or CIDRs; ignore junk."""
     import ipaddress
+
     out: list[str] = []
     for tok in raw.replace(",", " ").split():
         try:

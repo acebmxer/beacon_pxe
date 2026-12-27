@@ -1,4 +1,5 @@
 """Netboot-archive images: catalog helpers, archive unpacking, add-image route."""
+
 import io
 import json
 import re
@@ -34,18 +35,30 @@ def _archive(path, members):
 class TestCatalog:
     def test_debian_archive_url(self):
         url = netboot.archive_url(_debian(), "https://deb.debian.org/debian", "trixie")
-        assert url == ("https://deb.debian.org/debian/dists/trixie/main/"
-                       "installer-amd64/current/images/netboot/netboot.tar.gz")
+        assert url == (
+            "https://deb.debian.org/debian/dists/trixie/main/"
+            "installer-amd64/current/images/netboot/netboot.tar.gz"
+        )
 
     def test_boot_args_point_installer_at_mirror(self):
         args = netboot.boot_args(_debian(), "http://mirror.lan:3142/debian", "trixie")
-        assert args == ("mirror/country=manual mirror/protocol=http "
-                        "mirror/http/hostname=mirror.lan:3142 "
-                        "mirror/http/directory=/debian")
+        assert args == (
+            "mirror/country=manual mirror/protocol=http "
+            "mirror/http/hostname=mirror.lan:3142 "
+            "mirror/http/directory=/debian"
+        )
 
-    @pytest.mark.parametrize("mirror", [
-        "ftp://x/debian", "deb.debian.org/debian", "https://x/de bian",
-        "https://x/debian?a=b", "https://x/debian\nmirror/foo=1", ""])
+    @pytest.mark.parametrize(
+        "mirror",
+        [
+            "ftp://x/debian",
+            "deb.debian.org/debian",
+            "https://x/de bian",
+            "https://x/debian?a=b",
+            "https://x/debian\nmirror/foo=1",
+            "",
+        ],
+    )
     def test_bad_mirror_rejected(self, mirror):
         with pytest.raises(netboot.NetbootError):
             netboot.validate_mirror(mirror)
@@ -62,11 +75,14 @@ class TestCatalog:
 class TestExtract:
     def test_keeps_only_kernel_and_initrd(self, tmp_path):
         archive = tmp_path / "n.tar.gz"
-        _archive(archive, {
-            "./debian-installer/amd64/linux": b"KERNEL",
-            "./debian-installer/amd64/initrd.gz": b"INITRD",
-            "./debian-installer/amd64/pxelinux.0": b"OTHER",
-        })
+        _archive(
+            archive,
+            {
+                "./debian-installer/amd64/linux": b"KERNEL",
+                "./debian-installer/amd64/initrd.gz": b"INITRD",
+                "./debian-installer/amd64/pxelinux.0": b"OTHER",
+            },
+        )
         dest = tmp_path / "out"
         netboot.extract_boot_files(archive, _debian(), dest)
         assert sorted(p.name for p in dest.iterdir()) == ["initrd", "vmlinuz"]
@@ -81,22 +97,30 @@ class TestExtract:
 
     def test_archive_of_another_release_is_refused(self, tmp_path, monkeypatch):
         archive = tmp_path / "netboot.tar.gz"
-        _archive(archive, {"./version.info": b"Debian version:  12 (bookworm)\n",
-                           "./debian-installer/amd64/linux": b"K",
-                           "./debian-installer/amd64/initrd.gz": b"I"})
-        monkeypatch.setattr(netboot, "_suite_info",
-                            lambda url, timeout=30: {"Codename": "forky"})
+        _archive(
+            archive,
+            {
+                "./version.info": b"Debian version:  12 (bookworm)\n",
+                "./debian-installer/amd64/linux": b"K",
+                "./debian-installer/amd64/initrd.gz": b"I",
+            },
+        )
+        monkeypatch.setattr(netboot, "_suite_info", lambda url, timeout=30: {"Codename": "forky"})
         netboot.extract_boot_files(archive, _debian(), tmp_path / "ok", "bookworm")
         with pytest.raises(netboot.NetbootError, match="bookworm installer, not trixie"):
             netboot.extract_boot_files(archive, _debian(), tmp_path / "bad", "trixie")
 
     def test_testing_archive_naming_the_last_release_is_accepted(self, tmp_path, monkeypatch):
         archive = tmp_path / "netboot.tar.gz"
-        _archive(archive, {"./version.info": b"Debian version:  13 (trixie)\n",
-                           "./debian-installer/amd64/linux": b"K",
-                           "./debian-installer/amd64/initrd.gz": b"I"})
-        monkeypatch.setattr(netboot, "_suite_info",
-                            lambda url, timeout=30: {"Codename": "forky"})
+        _archive(
+            archive,
+            {
+                "./version.info": b"Debian version:  13 (trixie)\n",
+                "./debian-installer/amd64/linux": b"K",
+                "./debian-installer/amd64/initrd.gz": b"I",
+            },
+        )
+        monkeypatch.setattr(netboot, "_suite_info", lambda url, timeout=30: {"Codename": "forky"})
         netboot.extract_boot_files(archive, _debian(), tmp_path / "a", "forky")
         netboot.extract_boot_files(archive, _debian(), tmp_path / "b", "sid")
 
@@ -117,13 +141,20 @@ class TestProcess:
     def test_uploaded_archive_becomes_ready_image(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
         (tmp_path / "images").mkdir()
-        _archive(tmp_path / "images" / "a.tar.gz", {
-            "./debian-installer/amd64/linux": b"K",
-            "./debian-installer/amd64/initrd.gz": b"I"})
+        _archive(
+            tmp_path / "images" / "a.tar.gz",
+            {"./debian-installer/amd64/linux": b"K", "./debian-installer/amd64/initrd.gz": b"I"},
+        )
         db = app_db.SessionLocal()
-        img = Image(name="d", filename="a.tar.gz", source="netboot",
-                    catalog_id="debian", release="trixie",
-                    mirror="https://deb.debian.org/debian", status="pending")
+        img = Image(
+            name="d",
+            filename="a.tar.gz",
+            source="netboot",
+            catalog_id="debian",
+            release="trixie",
+            mirror="https://deb.debian.org/debian",
+            status="pending",
+        )
         db.add(img)
         db.commit()
         image_id = img.id
@@ -146,22 +177,30 @@ class TestRoute:
         queued = []
         monkeypatch.setattr(image_svc, "process_image", queued.append)
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "trixie",
-            "mirror": "https://deb.debian.org/debian/", "source": "mirror"},
-            follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={
+                "distro": "debian",
+                "release": "trixie",
+                "mirror": "https://deb.debian.org/debian/",
+                "source": "mirror",
+            },
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert queued == [img.id]
         assert img.source == "netboot" and img.status == "pending"
         assert img.mirror == "https://deb.debian.org/debian"
-        assert img.source_url.endswith("/trixie/main/installer-amd64/current/"
-                                       "images/netboot/netboot.tar.gz")
+        assert img.source_url.endswith(
+            "/trixie/main/installer-amd64/current/images/netboot/netboot.tar.gz"
+        )
         db.close()
 
-    @pytest.mark.parametrize("text", ["12", "Debian 12", "bookworm", "BOOKWORM",
-                                      "Debian 12 (bookworm)"])
+    @pytest.mark.parametrize(
+        "text", ["12", "Debian 12", "bookworm", "BOOKWORM", "Debian 12 (bookworm)"]
+    )
     def test_release_accepts_number_name_or_label(self, text):
         assert netboot.resolve_release(_debian(), text) == "bookworm"
 
@@ -185,8 +224,9 @@ class TestRoute:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda image_id: None)
         _login(client)
-        client.post("/images/netboot", data={
-            "distro": "debian", "release": "14", "source": "mirror"})
+        client.post(
+            "/images/netboot", data={"distro": "debian", "release": "14", "source": "mirror"}
+        )
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert img.release == "forky" and "dists/forky/" in img.source_url
@@ -196,19 +236,28 @@ class TestRoute:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda image_id: None)
         _login(client)
-        client.post("/images/netboot", data={
-            "distro": "debian", "release": "bullseye", "source": "mirror"})
+        client.post(
+            "/images/netboot", data={"distro": "debian", "release": "bullseye", "source": "mirror"}
+        )
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert img.name == "Debian 11 bullseye (netboot)"
         db.close()
 
     def test_unlisted_number_is_read_from_the_mirror(self, monkeypatch):
-        suites = {"stable": b"Version: 15.2\nCodename: duke\n", "oldstable": b"Version: 14.9\nCodename: forky\n",
-                  "oldoldstable": b"Version: 13.7\nCodename: trixie\n",
-                  "testing": b"Codename: sid2\n"}
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda req, **k: _Resp(
-            next(v for key, v in suites.items() if f"/{key}/" in req.full_url)))
+        suites = {
+            "stable": b"Version: 15.2\nCodename: duke\n",
+            "oldstable": b"Version: 14.9\nCodename: forky\n",
+            "oldoldstable": b"Version: 13.7\nCodename: trixie\n",
+            "testing": b"Codename: sid2\n",
+        }
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda req, **k: _Resp(
+                next(v for key, v in suites.items() if f"/{key}/" in req.full_url)
+            ),
+        )
         e = _debian()
         assert netboot.lookup_codename(e, "https://m", "15") == "duke"
         assert netboot.lookup_codename(e, "https://m", "Debian 13") == "trixie"
@@ -220,14 +269,16 @@ class TestRoute:
     def test_route_unknown_number_shows_error(self, client, monkeypatch):
         monkeypatch.setattr(netboot, "lookup_codename", lambda *a: None)
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "99", "source": "mirror"})
+        r = client.post(
+            "/images/netboot", data={"distro": "debian", "release": "99", "source": "mirror"}
+        )
         assert "No release numbered 99" in r.text
 
     def test_bad_release_shows_error_and_adds_nothing(self, client):
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "a b", "source": "mirror"})
+        r = client.post(
+            "/images/netboot", data={"distro": "debian", "release": "a b", "source": "mirror"}
+        )
         assert r.status_code == 200
         assert "Release may only contain" in r.text
         db = app_db.SessionLocal()
@@ -236,8 +287,9 @@ class TestRoute:
 
     def test_upload_requires_file(self, client):
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "trixie", "source": "upload"})
+        r = client.post(
+            "/images/netboot", data={"distro": "debian", "release": "trixie", "source": "upload"}
+        )
         assert "Choose an archive file" in r.text
 
     def test_images_page_shows_form(self, client):
@@ -246,10 +298,12 @@ class TestRoute:
         assert "Add from a netboot catalog" in r.text
 
 
-LISTING = ('<a href="debian-live-13.6.0-amd64-kde.iso">x</a>'
-           '<a href="debian-live-13.7.0-amd64-kde.iso">x</a>'
-           '<a href="debian-live-13.7.0-amd64-kde.iso.sha256">x</a>'
-           '<a href="debian-live-13.7.0-amd64-xfce.iso">x</a>')
+LISTING = (
+    '<a href="debian-live-13.6.0-amd64-kde.iso">x</a>'
+    '<a href="debian-live-13.7.0-amd64-kde.iso">x</a>'
+    '<a href="debian-live-13.7.0-amd64-kde.iso.sha256">x</a>'
+    '<a href="debian-live-13.7.0-amd64-xfce.iso">x</a>'
+)
 
 
 class _Resp(io.BytesIO):
@@ -265,15 +319,18 @@ class TestLive:
         return netboot.live_entry(_debian())
 
     def test_resolves_newest_iso_for_flavour(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen",
-                            lambda *a, **k: _Resp(LISTING.encode()))
+        monkeypatch.setattr(
+            netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(LISTING.encode())
+        )
         url = netboot.resolve_live_iso_url(
-            self._live(), "https://cdimage.debian.org/debian-cd/x/", "kde")
+            self._live(), "https://cdimage.debian.org/debian-cd/x/", "kde"
+        )
         assert url == "https://cdimage.debian.org/debian-cd/x/debian-live-13.7.0-amd64-kde.iso"
 
     def test_unknown_flavour_in_listing(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen",
-                            lambda *a, **k: _Resp(LISTING.encode()))
+        monkeypatch.setattr(
+            netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(LISTING.encode())
+        )
         with pytest.raises(netboot.NetbootError, match="No live ISO"):
             netboot.resolve_live_iso_url(self._live(), "https://x", "gnome")
 
@@ -286,24 +343,38 @@ class TestLive:
     def test_testing_release_listed_and_matches_weekly_iso_name(self, monkeypatch):
         ids = [r["id"] for r in self._live()["releases"]]
         assert ids == ["forky", "trixie", "bookworm", "bullseye"]
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(
-            b'<a href="debian-live-testing-amd64-kde.iso">x</a>'))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda *a, **k: _Resp(b'<a href="debian-live-testing-amd64-kde.iso">x</a>'),
+        )
         assert netboot.resolve_live_iso_url(self._live(), "https://m", "kde").endswith(
-            "/debian-live-testing-amd64-kde.iso")
+            "/debian-live-testing-amd64-kde.iso"
+        )
 
     @pytest.mark.parametrize("text", ["12", "Debian 12", "bookworm", "Debian 12 (bookworm)"])
     def test_live_release_accepts_number_or_name(self, text):
         assert netboot.validate_live_release(self._live(), text)["id"] == "bookworm"
 
-    SUITES = {"stable": b"Version: 15.2\nCodename: duke\n", "oldstable": b"Version: 14.9\nCodename: forky\n",
-              "oldoldstable": b"Version: 13.7\nCodename: trixie\n", "testing": b"Codename: sid2\n"}
+    SUITES = {
+        "stable": b"Version: 15.2\nCodename: duke\n",
+        "oldstable": b"Version: 14.9\nCodename: forky\n",
+        "oldoldstable": b"Version: 13.7\nCodename: trixie\n",
+        "testing": b"Codename: sid2\n",
+    }
 
     def _suites(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda req, **k: _Resp(
-            next(v for key, v in self.SUITES.items() if f"/{key}/" in req.full_url)))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda req, **k: _Resp(
+                next(v for key, v in self.SUITES.items() if f"/{key}/" in req.full_url)
+            ),
+        )
 
-    @pytest.mark.parametrize("text, number", [("15", "15"), ("Debian 15", "15"),
-                                              ("duke", "15"), ("Debian duke", "15")])
+    @pytest.mark.parametrize(
+        "text, number", [("15", "15"), ("Debian 15", "15"), ("duke", "15"), ("Debian duke", "15")]
+    )
     def test_unlisted_live_release_by_number_or_codename(self, monkeypatch, text, number):
         self._suites(monkeypatch)
         rel = netboot.live_release_from_mirror(_debian(), self._live(), text)
@@ -320,12 +391,17 @@ class TestLive:
             netboot.live_release_from_mirror(_debian(), self._live(), "sid")
 
     def test_unlisted_version_must_match_the_iso(self, monkeypatch):
-        listing = {"current-live/amd64/iso-hybrid/": '<a href="debian-live-13.7.0-amd64-kde.iso">x</a>',
-                   "archive/": '<a href="15.1.0-live/">x</a>',
-                   "archive/15.1.0-live/amd64/iso-hybrid/": '<a href="debian-live-15.1.0-amd64-kde.iso">x</a>'}
+        listing = {
+            "current-live/amd64/iso-hybrid/": '<a href="debian-live-13.7.0-amd64-kde.iso">x</a>',
+            "archive/": '<a href="15.1.0-live/">x</a>',
+            "archive/15.1.0-live/amd64/iso-hybrid/": '<a href="debian-live-15.1.0-amd64-kde.iso">x</a>',
+        }
 
         def fake(req, **k):
-            return _Resp(next(v for key, v in listing.items() if req.full_url.endswith(key)).encode())
+            return _Resp(
+                next(v for key, v in listing.items() if req.full_url.endswith(key)).encode()
+            )
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
         url = netboot.resolve_unlisted_live_url(self._live(), "15", "kde")
         assert url.endswith("archive/15.1.0-live/amd64/iso-hybrid/debian-live-15.1.0-amd64-kde.iso")
@@ -350,13 +426,17 @@ class TestLive:
         assert netboot.resolve_release_folder(rel, "https://m/x/") == "https://m/x"
 
     def test_archived_release_folder_is_newest_point_release(self, monkeypatch):
-        listing = ('<a href="12.9.0-live/">x</a><a href="12.15.0-live/">x</a>'
-                   '<a href="13.7.0-live/">x</a><a href="12.15.0/">x</a>')
-        monkeypatch.setattr(netboot.urllib.request, "urlopen",
-                            lambda *a, **k: _Resp(listing.encode()))
+        listing = (
+            '<a href="12.9.0-live/">x</a><a href="12.15.0-live/">x</a>'
+            '<a href="13.7.0-live/">x</a><a href="12.15.0/">x</a>'
+        )
+        monkeypatch.setattr(
+            netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(listing.encode())
+        )
         rel = netboot.validate_live_release(self._live(), "bookworm")
         assert netboot.resolve_release_folder(rel, "https://m/archive") == (
-            "https://m/archive/12.15.0-live/amd64/iso-hybrid")
+            "https://m/archive/12.15.0-live/amd64/iso-hybrid"
+        )
 
     def test_flavour_must_be_listed(self):
         with pytest.raises(netboot.NetbootError):
@@ -364,24 +444,41 @@ class TestLive:
 
     def test_boot_args_fetch_squashfs_over_http(self):
         assert netboot.live_boot_args(self._live(), 7) == (
-            "boot=live fetch=${boot-url}/os/7/filesystem.squashfs ip=dhcp")
+            "boot=live fetch=${boot-url}/os/7/filesystem.squashfs ip=dhcp"
+        )
 
     def test_process_keeps_three_files_and_deletes_iso(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
         (tmp_path / "images").mkdir()
         iso = tmp_path / "images" / "l.iso"
         iso.write_bytes(b"iso")
-        monkeypatch.setattr(image_svc, "_list_iso", lambda p: [
-            "live/vmlinuz", "live/initrd.img", "live/filesystem.squashfs",
-            "live/vmlinuz-6.12", "live/filesystem.packages"])
+        monkeypatch.setattr(
+            image_svc,
+            "_list_iso",
+            lambda p: [
+                "live/vmlinuz",
+                "live/initrd.img",
+                "live/filesystem.squashfs",
+                "live/vmlinuz-6.12",
+                "live/filesystem.packages",
+            ],
+        )
 
         def fake_extract(iso_path, member, dest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(member.encode())
+
         monkeypatch.setattr(image_svc, "_extract_one", fake_extract)
         db = app_db.SessionLocal()
-        img = Image(name="l", filename="l.iso", source="netboot", variant="live",
-                    catalog_id="debian", release="kde", status="pending")
+        img = Image(
+            name="l",
+            filename="l.iso",
+            source="netboot",
+            variant="live",
+            catalog_id="debian",
+            release="kde",
+            status="pending",
+        )
         db.add(img)
         db.commit()
         image_id = img.id
@@ -392,10 +489,10 @@ class TestLive:
         img = db.get(Image, image_id)
         assert img.status == "ready", img.message
         assert img.boot_args == (
-            f"boot=live fetch=${{boot-url}}/os/{image_id}/filesystem.squashfs ip=dhcp")
+            f"boot=live fetch=${{boot-url}}/os/{image_id}/filesystem.squashfs ip=dhcp"
+        )
         d = config.BOOTROOT_DIR / "os" / str(image_id)
-        assert sorted(p.name for p in d.iterdir()) == [
-            "filesystem.squashfs", "initrd", "vmlinuz"]
+        assert sorted(p.name for p in d.iterdir()) == ["filesystem.squashfs", "initrd", "vmlinuz"]
         assert not iso.exists()
         db.close()
 
@@ -403,12 +500,23 @@ class TestLive:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         queued = []
         monkeypatch.setattr(image_svc, "process_image", queued.append)
-        monkeypatch.setattr(netboot, "resolve_live_iso_url",
-                            lambda live, base, flavour: f"{base}/debian-live-13.7.0-amd64-{flavour}.iso")
+        monkeypatch.setattr(
+            netboot,
+            "resolve_live_iso_url",
+            lambda live, base, flavour: f"{base}/debian-live-13.7.0-amd64-{flavour}.iso",
+        )
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "variant": "live", "flavour": "kde",
-            "mirror": "", "source": "mirror"}, follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={
+                "distro": "debian",
+                "variant": "live",
+                "flavour": "kde",
+                "mirror": "",
+                "source": "mirror",
+            },
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
@@ -421,15 +529,29 @@ class TestLive:
     def test_route_names_live_image_after_its_release(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda image_id: None)
-        monkeypatch.setattr(netboot, "resolve_release_folder",
-                            lambda rel, base: base + "/12.15.0-live/amd64/iso-hybrid")
-        monkeypatch.setattr(netboot, "resolve_live_iso_url",
-                            lambda live, base, flavour: f"{base}/debian-live-12.15.0-amd64-{flavour}.iso")
+        monkeypatch.setattr(
+            netboot,
+            "resolve_release_folder",
+            lambda rel, base: base + "/12.15.0-live/amd64/iso-hybrid",
+        )
+        monkeypatch.setattr(
+            netboot,
+            "resolve_live_iso_url",
+            lambda live, base, flavour: f"{base}/debian-live-12.15.0-amd64-{flavour}.iso",
+        )
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "variant": "live", "flavour": "kde",
-            "live_release": "bookworm", "mirror": "", "source": "mirror"},
-            follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={
+                "distro": "debian",
+                "variant": "live",
+                "flavour": "kde",
+                "live_release": "bookworm",
+                "mirror": "",
+                "source": "mirror",
+            },
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
@@ -439,20 +561,28 @@ class TestLive:
 
     def test_route_rejects_unknown_flavour(self, client):
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "variant": "live", "flavour": "nope"})
+        r = client.post(
+            "/images/netboot", data={"distro": "debian", "variant": "live", "flavour": "nope"}
+        )
         assert "Choose one of the listed desktops" in r.text
-
 
     def test_hardlinked_kernel_uses_entry_with_data(self, client, tmp_path, monkeypatch):
         """vmlinuz can be an empty hard link to vmlinuz-<version>; take the data."""
-        monkeypatch.setattr(image_svc, "_list_iso", lambda p: [
-            "live/vmlinuz-6.12", "live/vmlinuz", "live/initrd.img",
-            "live/filesystem.squashfs"])
+        monkeypatch.setattr(
+            image_svc,
+            "_list_iso",
+            lambda p: [
+                "live/vmlinuz-6.12",
+                "live/vmlinuz",
+                "live/initrd.img",
+                "live/filesystem.squashfs",
+            ],
+        )
 
         def fake_extract(iso_path, member, dest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(b"" if member == "live/vmlinuz" else b"data")
+
         monkeypatch.setattr(image_svc, "_extract_one", fake_extract)
         dest = tmp_path / "out"
         image_svc._extract_live_files(tmp_path / "x.iso", netboot.live_entry(_debian()), dest)
@@ -460,14 +590,18 @@ class TestLive:
 
 
 class TestReleaseDiscovery:
-    RELEASE = {"stable": b"Version: 15.1\nCodename: duke\n",
-               "oldstable": b"Version: 14.4\nCodename: forky\n",
-               "oldoldstable": b"Version: 13.9\nCodename: trixie\n",
-               "testing": b"Codename: sid2\n"}
-    CSV = (b"version,codename,series,created,release,eol,eol-lts,eol-elts\n"
-           b"13,Trixie,trixie,2023-06-10,2025-08-09,2028-08-09,2000-06-30,2035-06-30\n"
-           b"14,Forky,forky,2025-08-09,2027-08-01,2030-08-01,2099-06-30\n"
-           b"15,Duke,duke,2027-08-01\n")
+    RELEASE = {
+        "stable": b"Version: 15.1\nCodename: duke\n",
+        "oldstable": b"Version: 14.4\nCodename: forky\n",
+        "oldoldstable": b"Version: 13.9\nCodename: trixie\n",
+        "testing": b"Codename: sid2\n",
+    }
+    CSV = (
+        b"version,codename,series,created,release,eol,eol-lts,eol-elts\n"
+        b"13,Trixie,trixie,2023-06-10,2025-08-09,2028-08-09,2000-06-30,2035-06-30\n"
+        b"14,Forky,forky,2025-08-09,2027-08-01,2030-08-01,2099-06-30\n"
+        b"15,Duke,duke,2027-08-01\n"
+    )
 
     def _mirror(self, monkeypatch, csv=CSV):
         def fake(req, **k):
@@ -475,22 +609,31 @@ class TestReleaseDiscovery:
                 if csv is None:
                     raise netboot.urllib.error.URLError("down")
                 return _Resp(csv)
-            return _Resp(next(v for key, v in self.RELEASE.items()
-                              if f"/{key}/" in req.full_url))
+            return _Resp(next(v for key, v in self.RELEASE.items() if f"/{key}/" in req.full_url))
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
 
     def test_lists_what_the_mirror_carries_newest_first(self, monkeypatch):
         self._mirror(monkeypatch)
         found = netboot.discover_releases(_debian())
         assert [(f["number"], f["codename"]) for f in found] == [
-            ("16", "sid2"), ("15", "duke"), ("14", "forky"), ("13", "trixie")]
+            ("16", "sid2"),
+            ("15", "duke"),
+            ("14", "forky"),
+            ("13", "trixie"),
+        ]
         # The LTS end date is the end of support.
         assert {f["codename"]: f["eol"] for f in found} == {
-            "sid2": None, "duke": None, "forky": "2099-06-30", "trixie": "2000-06-30"}
+            "sid2": None,
+            "duke": None,
+            "forky": "2099-06-30",
+            "trixie": "2000-06-30",
+        }
 
     def test_unreachable_mirror_gives_none(self, monkeypatch):
         def down(req, **k):
             raise netboot.urllib.error.URLError("down")
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", down)
         assert netboot.discover_releases(_debian()) is None
 
@@ -566,9 +709,15 @@ KERNEL = b"\0" * 0x202 + b"HdrS" + b"\0" * 64
 
 
 def _form(**over):
-    data = {"name": "Mageia", "default_mirror": MAGEIA["default_mirror"], "kind": "files",
-            "kernel_url": MAGEIA["kernel_url"], "initrd_url": MAGEIA["initrd_url"],
-            "boot_args": MAGEIA["boot_args"], "releases": "44\n43 | Mageia 43 (older)"}
+    data = {
+        "name": "Mageia",
+        "default_mirror": MAGEIA["default_mirror"],
+        "kind": "files",
+        "kernel_url": MAGEIA["kernel_url"],
+        "initrd_url": MAGEIA["initrd_url"],
+        "boot_args": MAGEIA["boot_args"],
+        "releases": "44\n43 | Mageia 43 (older)",
+    }
     data.update(over)
     return data
 
@@ -580,6 +729,7 @@ def no_url_checks(monkeypatch):
     def check(url):
         checked.append(url)
         return {"ok": True, "text": "found (1.0 MB)"}
+
     monkeypatch.setattr(netboot, "check_url", check)
     return checked
 
@@ -589,11 +739,14 @@ class TestCustomEntryValidation:
         e = netboot.validate_entry(MAGEIA)
         assert e["id"] == "mageia"
         assert e["default_mirror"] == "https://dl.fedoraproject.org/pub/fedora/linux"
-        assert e["releases"] == [{"id": "44", "label": "Mageia 44", "default": True},
-                                 {"id": "43", "label": "Mageia 43 (older)"}]
+        assert e["releases"] == [
+            {"id": "44", "label": "Mageia 44", "default": True},
+            {"id": "43", "label": "Mageia 43 (older)"},
+        ]
         assert netboot.boot_args(e, e["default_mirror"], "44") == (
             "inst.repo=https://dl.fedoraproject.org/pub/fedora/linux/releases/44/"
-            "Everything/x86_64/os ip=dhcp")
+            "Everything/x86_64/os ip=dhcp"
+        )
 
     def test_archive_entry_keeps_members(self):
         e = netboot.validate_entry(ARCHIVE_ENTRY)
@@ -601,15 +754,18 @@ class TestCustomEntryValidation:
         assert e["kernel_member"] == "debian-installer/amd64/linux"
         assert e["releases"][0]["number"] == "13"
 
-    @pytest.mark.parametrize("args, message", [
-        ("ip={boot-url}", "unknown placeholder {boot-url}"),
-        ("x={mirror.__class__}", "unknown placeholder"),
-        ("x={mirror!r}", "unknown placeholder {mirror!r}"),
-        ("x={mirror:>40}", "unknown placeholder"),
-        ("x={}", "unknown placeholder {}"),
-        ("x={mirror", "unmatched"),
-        ("x=}", "unmatched"),
-    ])
+    @pytest.mark.parametrize(
+        "args, message",
+        [
+            ("ip={boot-url}", "unknown placeholder {boot-url}"),
+            ("x={mirror.__class__}", "unknown placeholder"),
+            ("x={mirror!r}", "unknown placeholder {mirror!r}"),
+            ("x={mirror:>40}", "unknown placeholder"),
+            ("x={}", "unknown placeholder {}"),
+            ("x={mirror", "unmatched"),
+            ("x=}", "unmatched"),
+        ],
+    )
     def test_bad_boot_args_template_rejected(self, args, message):
         with pytest.raises(netboot.NetbootError, match=re.escape(message)):
             netboot.validate_entry(dict(MAGEIA, boot_args=args))
@@ -631,23 +787,28 @@ class TestCustomEntryValidation:
         with pytest.raises(netboot.NetbootError, match="does not give an http"):
             netboot.validate_entry(dict(MAGEIA, kernel_url="ftp://x/{version}/vmlinuz"))
 
-    @pytest.mark.parametrize("change, message", [
-        ({"archive_url": ARCHIVE_ENTRY["archive_url"]}, "not both"),
-        ({"kernel_url": ""}, "both a kernel URL and an initrd URL"),
-        ({"live": {}}, "Unsupported field live"),
-        ({"name": ""}, "Name is required"),
-        ({"name": "Fe\ndora"}, "Name must be on one line"),
-        ({"default_mirror": "mirror.lan"}, "Default mirror:"),
-        ({"releases": []}, "at least one release"),
-        ({"releases": ["44", "44"]}, "listed twice"),
-        ({"releases": ["4 4"]}, "Release '4 4'"),
-        ({"releases": [{"id": "44", "default": True}, {"id": "43", "default": True}]},
-         "only one release"),
-        ({"releases": [{"id": "44", "eol": "soon"}]}, "eol must be a date"),
-        ({"releases": [{"id": "44", "codename": "x"}]}, "unsupported field codename"),
-        ({"id": "Mageia!"}, "ID may only contain"),
-        ({"boot_args": "x" * 1025}, "longer than 1024"),
-    ])
+    @pytest.mark.parametrize(
+        "change, message",
+        [
+            ({"archive_url": ARCHIVE_ENTRY["archive_url"]}, "not both"),
+            ({"kernel_url": ""}, "both a kernel URL and an initrd URL"),
+            ({"live": {}}, "Unsupported field live"),
+            ({"name": ""}, "Name is required"),
+            ({"name": "Fe\ndora"}, "Name must be on one line"),
+            ({"default_mirror": "mirror.lan"}, "Default mirror:"),
+            ({"releases": []}, "at least one release"),
+            ({"releases": ["44", "44"]}, "listed twice"),
+            ({"releases": ["4 4"]}, "Release '4 4'"),
+            (
+                {"releases": [{"id": "44", "default": True}, {"id": "43", "default": True}]},
+                "only one release",
+            ),
+            ({"releases": [{"id": "44", "eol": "soon"}]}, "eol must be a date"),
+            ({"releases": [{"id": "44", "codename": "x"}]}, "unsupported field codename"),
+            ({"id": "Mageia!"}, "ID may only contain"),
+            ({"boot_args": "x" * 1025}, "longer than 1024"),
+        ],
+    )
     def test_bad_entries_rejected(self, change, message):
         with pytest.raises(netboot.NetbootError, match=re.escape(message)):
             netboot.validate_entry(dict(MAGEIA, **change))
@@ -658,18 +819,26 @@ class TestCustomEntryValidation:
             netboot.validate_entry(dict(ARCHIVE_ENTRY, kernel_member=member))
 
     def test_release_lines_round_trip(self):
-        e = netboot.validate_entry(dict(MAGEIA, releases=[
-            "43", {"id": "44", "default": True}, {"id": "42", "label": "Old one"}]))
+        e = netboot.validate_entry(
+            dict(
+                MAGEIA,
+                releases=["43", {"id": "44", "default": True}, {"id": "42", "label": "Old one"}],
+            )
+        )
         text = netboot.release_lines(e)
         assert text == "44\n43\n42 | Old one"
         assert netboot.parse_releases(text + "\n\n") == [
-            {"id": "44"}, {"id": "43"}, {"id": "42", "label": "Old one"}]
+            {"id": "44"},
+            {"id": "43"},
+            {"id": "42", "label": "Old one"},
+        ]
 
 
 class TestCustomEntryImport:
     def test_catalog_layout_list_and_single_entry(self):
-        assert [e["id"] for e in netboot.parse_import(
-            json.dumps({"distros": [MAGEIA, ARCHIVE_ENTRY]}))] == ["mageia", "my-debian"]
+        assert [
+            e["id"] for e in netboot.parse_import(json.dumps({"distros": [MAGEIA, ARCHIVE_ENTRY]}))
+        ] == ["mageia", "my-debian"]
         assert len(netboot.parse_import(json.dumps([MAGEIA]))) == 1
         assert netboot.parse_import(json.dumps(MAGEIA))[0]["name"] == "Mageia"
 
@@ -680,10 +849,15 @@ class TestCustomEntryImport:
         assert str(exc.value).startswith("Nothing was imported. Broken: ")
         assert "{nope}" in str(exc.value)
 
-    @pytest.mark.parametrize("text, message", [
-        ("{not json", "not valid JSON"), ("[]", "holds no entries"),
-        ('{"distros": {}}', "holds no entries"), ('"x"', "holds no entries"),
-    ])
+    @pytest.mark.parametrize(
+        "text, message",
+        [
+            ("{not json", "not valid JSON"),
+            ("[]", "holds no entries"),
+            ('{"distros": {}}', "holds no entries"),
+            ('"x"', "holds no entries"),
+        ],
+    )
     def test_unusable_file(self, text, message):
         with pytest.raises(netboot.NetbootError, match=message):
             netboot.parse_import(text)
@@ -705,7 +879,8 @@ class TestCustomEntryStore:
         e = netboot.catalog_entry("mageia", db)
         assert e["custom"] is True and e["kernel_url"] == MAGEIA["kernel_url"]
         assert [d["id"] for d in netboot.page_catalog(db)] == [
-            d["id"] for d in netboot.load_catalog()] + ["mageia"]
+            d["id"] for d in netboot.load_catalog()
+        ] + ["mageia"]
 
     def test_free_id_skips_built_in_and_custom_ids(self, db):
         assert netboot.free_entry_id(db, "debian") == "debian-2"
@@ -716,8 +891,9 @@ class TestCustomEntryStore:
         rows = netboot.preview_entry(netboot.validate_entry(MAGEIA))
         assert [r["release"]["id"] for r in rows] == ["44", "43"]
         assert [f["label"] for f in rows[0]["files"]] == ["Kernel", "Initrd"]
-        assert rows[1]["files"][0]["url"].endswith("/releases/43/Everything/x86_64/os/"
-                                                   "images/pxeboot/vmlinuz")
+        assert rows[1]["files"][0]["url"].endswith(
+            "/releases/43/Everything/x86_64/os/images/pxeboot/vmlinuz"
+        )
         assert rows[1]["boot_args"].startswith("inst.repo=https://dl.fedoraproject.org")
         assert len(no_url_checks) == 4
 
@@ -725,13 +901,17 @@ class TestCustomEntryStore:
         def fail(req, timeout):
             assert req.get_method() == "HEAD"
             raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fail)
         assert netboot.check_url("https://x/vmlinuz") == {
-            "ok": False, "text": "not found (the server answered 404)"}
+            "ok": False,
+            "text": "not found (the server answered 404)",
+        }
 
     def test_check_url_offline_is_not_a_failure(self, monkeypatch):
         def offline(req, timeout):
             raise urllib.error.URLError("no route")
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", offline)
         assert netboot.check_url("https://x/vmlinuz")["ok"] is None
 
@@ -741,13 +921,14 @@ class TestCustomEntryRoutes:
         _login(client)
         r = client.post("/images/catalog/entry", data=_form(action="preview"))
         assert r.status_code == 200
-        assert ("inst.repo=https://dl.fedoraproject.org/pub/fedora/linux/releases/43/"
-                "Everything/x86_64/os ip=dhcp") in r.text
+        assert (
+            "inst.repo=https://dl.fedoraproject.org/pub/fedora/linux/releases/43/"
+            "Everything/x86_64/os ip=dhcp"
+        ) in r.text
         assert 'id="entry-save"' in r.text
         db = app_db.SessionLocal()
         assert netboot.custom_entries(db) == []
-        r = client.post("/images/catalog/entry", data=_form(action="save"),
-                        follow_redirects=False)
+        r = client.post("/images/catalog/entry", data=_form(action="save"), follow_redirects=False)
         assert r.status_code == 303
         assert netboot.custom_entry(db, "mageia")["releases"][1]["label"] == "Mageia 43 (older)"
         db.close()
@@ -757,8 +938,7 @@ class TestCustomEntryRoutes:
 
     def test_bad_template_shows_error_and_no_save(self, client, no_url_checks):
         _login(client)
-        r = client.post("/images/catalog/entry",
-                        data=_form(action="save", boot_args="ip={ip}"))
+        r = client.post("/images/catalog/entry", data=_form(action="save", boot_args="ip={ip}"))
         assert "unknown placeholder {ip}" in r.text
         assert 'id="entry-save"' not in r.text
         db = app_db.SessionLocal()
@@ -775,32 +955,50 @@ class TestCustomEntryRoutes:
 
     def test_edit_keeps_id_and_imported_release_fields(self, client):
         db = app_db.SessionLocal()
-        netboot.store_entry(db, netboot.validate_entry(dict(MAGEIA, releases=[
-            {"id": "44", "number": "44", "eol": "2027-05-01"}, "43"])))
+        netboot.store_entry(
+            db,
+            netboot.validate_entry(
+                dict(MAGEIA, releases=[{"id": "44", "number": "44", "eol": "2027-05-01"}, "43"])
+            ),
+        )
         _login(client)
         page = client.get("/images?edit=mageia").text
         assert "Edit Mageia" in page and 'name="original_id" value="mageia"' in page
-        client.post("/images/catalog/entry", data=_form(
-            action="save", original_id="mageia", name="Mageia Linux", releases="44\n45"))
+        client.post(
+            "/images/catalog/entry",
+            data=_form(action="save", original_id="mageia", name="Mageia Linux", releases="44\n45"),
+        )
         e = netboot.custom_entry(db, "mageia")
         assert e["name"] == "Mageia Linux"
         assert [{k: v for k, v in r.items() if k != "ended"} for r in e["releases"]] == [
-            {"id": "44", "label": "Mageia Linux 44", "number": "44", "eol": "2027-05-01",
-             "default": True},
-            {"id": "45", "label": "Mageia Linux 45"}]
+            {
+                "id": "44",
+                "label": "Mageia Linux 44",
+                "number": "44",
+                "eol": "2027-05-01",
+                "default": True,
+            },
+            {"id": "45", "label": "Mageia Linux 45"},
+        ]
         assert len(netboot.custom_entries(db)) == 1
         db.close()
 
     def test_import_previews_then_saves_all(self, client, no_url_checks):
         _login(client)
         text = json.dumps({"distros": [MAGEIA, ARCHIVE_ENTRY]})
-        r = client.post("/images/catalog/import", data={"action": "preview"},
-                        files={"file": ("mine.json", text.encode(), "application/json")})
+        r = client.post(
+            "/images/catalog/import",
+            data={"action": "preview"},
+            files={"file": ("mine.json", text.encode(), "application/json")},
+        )
         assert "Import 2 entries" in r.text and "mirror/http/hostname=mirror.lan" in r.text
         db = app_db.SessionLocal()
         assert netboot.custom_entries(db) == []
-        r = client.post("/images/catalog/import", data={"action": "save", "content": text},
-                        follow_redirects=False)
+        r = client.post(
+            "/images/catalog/import",
+            data={"action": "save", "content": text},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         assert [e["id"] for e in netboot.custom_entries(db)] == ["mageia", "my-debian"]
         db.close()
@@ -813,24 +1011,33 @@ class TestCustomEntryRoutes:
         text = json.dumps(dict(MAGEIA, releases=["45"]))
         r = client.post("/images/catalog/import", data={"action": "preview", "content": text})
         assert "replaces the existing entry" in r.text
-        client.post("/images/catalog/import", data={"action": "save", "content": text},
-                    follow_redirects=False)
+        client.post(
+            "/images/catalog/import",
+            data={"action": "save", "content": text},
+            follow_redirects=False,
+        )
         assert [r["id"] for r in netboot.custom_entry(db, "mageia")["releases"]] == ["45"]
         db.close()
         assert "1 replaced an entry with the same ID" in client.get("/images").text
 
     def test_import_of_deeply_nested_file_shows_the_error(self, client):
         _login(client)
-        r = client.post("/images/catalog/import", data={"action": "preview"},
-                        files={"file": ("deep.json", b"[" * 100_000, "application/json")})
+        r = client.post(
+            "/images/catalog/import",
+            data={"action": "preview"},
+            files={"file": ("deep.json", b"[" * 100_000, "application/json")},
+        )
         assert r.status_code == 200
         assert "nested too deeply" in r.text
 
     def test_import_text_gets_the_file_size_limit(self, client):
         _login(client)
         text = json.dumps(MAGEIA) + " " * netboot.IMPORT_MAX_BYTES
-        r = client.post("/images/catalog/import", data={"action": "save", "content": text},
-                        follow_redirects=False)
+        r = client.post(
+            "/images/catalog/import",
+            data={"action": "save", "content": text},
+            follow_redirects=False,
+        )
         assert r.status_code == 200
         assert "larger than 256 KB" in r.text
         db = app_db.SessionLocal()
@@ -839,8 +1046,10 @@ class TestCustomEntryRoutes:
 
     def test_import_refuses_built_in_id(self, client):
         _login(client)
-        r = client.post("/images/catalog/import", data={
-            "action": "save", "content": json.dumps(dict(MAGEIA, id="debian"))})
+        r = client.post(
+            "/images/catalog/import",
+            data={"action": "save", "content": json.dumps(dict(MAGEIA, id="debian"))},
+        )
         assert "belongs to a built-in entry" in r.text
         db = app_db.SessionLocal()
         assert netboot.custom_entries(db) == []
@@ -864,9 +1073,11 @@ class TestCustomEntryRoutes:
         db = app_db.SessionLocal()
         netboot.store_entry(db, netboot.validate_entry(MAGEIA))
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "mageia", "release": "46", "mirror": "", "source": "mirror"},
-            follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={"distro": "mageia", "release": "46", "mirror": "", "source": "mirror"},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         img = db.execute(select(Image)).scalar_one()
         assert (img.catalog_id, img.release, img.source_url) == ("mageia", "46", "")
@@ -878,17 +1089,29 @@ class TestCustomEntryRoutes:
         netboot.store_entry(db, netboot.validate_entry(MAGEIA))
         db.close()
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "mageia", "release": "44", "source": "url",
-            "url": "https://x/netboot.tar.gz"})
+        r = client.post(
+            "/images/netboot",
+            data={
+                "distro": "mageia",
+                "release": "44",
+                "source": "url",
+                "url": "https://x/netboot.tar.gz",
+            },
+        )
         assert "can only use Download from the mirror" in r.text
 
     def _files_image(self, monkeypatch, files):
         db = app_db.SessionLocal()
         netboot.store_entry(db, netboot.validate_entry(MAGEIA))
-        img = Image(name="f", filename="netboot-mageia-44-x.tar.gz", source="netboot",
-                    catalog_id="mageia", release="44",
-                    mirror="http://mirror.lan/fedora", status="pending")
+        img = Image(
+            name="f",
+            filename="netboot-mageia-44-x.tar.gz",
+            source="netboot",
+            catalog_id="mageia",
+            release="44",
+            mirror="http://mirror.lan/fedora",
+            status="pending",
+        )
         db.add(img)
         db.commit()
         image_id = img.id
@@ -898,6 +1121,7 @@ class TestCustomEntryRoutes:
         def fake_download(url, dest, max_bytes=netboot.ARCHIVE_MAX_BYTES):
             fetched.append(url)
             dest.write_bytes(files[url.rsplit("/", 1)[-1]])
+
         monkeypatch.setattr(netboot, "download", fake_download)
         monkeypatch.setattr(image_svc, "SessionLocal", app_db.SessionLocal)
         image_svc.process_image(image_id)
@@ -908,20 +1132,22 @@ class TestCustomEntryRoutes:
         return img, fetched
 
     def test_process_downloads_kernel_and_initrd(self, client, monkeypatch):
-        img, fetched = self._files_image(
-            monkeypatch, {"vmlinuz": KERNEL, "initrd.img": b"INITRD"})
+        img, fetched = self._files_image(monkeypatch, {"vmlinuz": KERNEL, "initrd.img": b"INITRD"})
         assert img.status == "ready", img.message
         assert fetched == [
             "http://mirror.lan/fedora/releases/44/Everything/x86_64/os/images/pxeboot/vmlinuz",
-            "http://mirror.lan/fedora/releases/44/Everything/x86_64/os/images/pxeboot/initrd.img"]
-        assert img.boot_args == ("inst.repo=http://mirror.lan/fedora/releases/44/"
-                                 "Everything/x86_64/os ip=dhcp")
+            "http://mirror.lan/fedora/releases/44/Everything/x86_64/os/images/pxeboot/initrd.img",
+        ]
+        assert img.boot_args == (
+            "inst.repo=http://mirror.lan/fedora/releases/44/Everything/x86_64/os ip=dhcp"
+        )
         assert img.size_bytes == len(KERNEL) + 6
         assert (config.BOOTROOT_DIR / img.initrd_path).read_bytes() == b"INITRD"
 
     def test_process_refuses_a_page_that_is_not_a_kernel(self, client, monkeypatch):
         img, _ = self._files_image(
-            monkeypatch, {"vmlinuz": b"<html>moved</html>", "initrd.img": b"I"})
+            monkeypatch, {"vmlinuz": b"<html>moved</html>", "initrd.img": b"I"}
+        )
         assert img.status == "error"
         assert "is not a Linux kernel" in img.message
 
@@ -936,6 +1162,7 @@ class TestCustomEntryRoutes:
 
 # --- Built-in distros beyond Debian ------------------------------------------
 
+
 def _entry(distro_id):
     entry = netboot.catalog_entry(distro_id)
     assert entry is not None, distro_id
@@ -943,14 +1170,32 @@ def _entry(distro_id):
 
 
 def _fill(template, **fields):
-    return template.format(mirror="https://m.example/x", version="1.0", image_id=7,
-                           flavour="f", iso_url="https://m.example/x.iso", **fields)
+    return template.format(
+        mirror="https://m.example/x",
+        version="1.0",
+        image_id=7,
+        flavour="f",
+        iso_url="https://m.example/x.iso",
+        **fields,
+    )
 
 
 class TestBuiltInDistros:
-    IDS = ["debian", "ubuntu", "fedora", "rocky", "almalinux", "centos-stream",
-           "opensuse-leap", "opensuse-tumbleweed", "linuxmint", "kali", "arch", "alpine",
-           "xcp-ng"]
+    IDS = [
+        "debian",
+        "ubuntu",
+        "fedora",
+        "rocky",
+        "almalinux",
+        "centos-stream",
+        "opensuse-leap",
+        "opensuse-tumbleweed",
+        "linuxmint",
+        "kali",
+        "arch",
+        "alpine",
+        "xcp-ng",
+    ]
 
     def test_catalog_lists_every_distro(self):
         assert [d["id"] for d in netboot.load_catalog()] == self.IDS
@@ -967,16 +1212,20 @@ class TestBuiltInDistros:
             for extra in netboot.for_release(e, rel["id"]).get("extra_files", []):
                 urls.append(extra["url"])
                 assert ".." not in extra["dest"].split("/")
-            args = netboot.boot_args(e, "https://m.example/x", rel["id"], 7,
-                                     {"iso_url": "https://m.example/x.iso"})
+            args = netboot.boot_args(
+                e, "https://m.example/x", rel["id"], 7, {"iso_url": "https://m.example/x.iso"}
+            )
             assert "{" not in args.replace("${", "") and "\n" not in args
         live = e.get("live")
         for f in (live or {}).get("flavours", []):
             lv = netboot.live_for_flavour(live, f["id"])
             if lv.get("folder"):
                 urls.append(_fill(lv["folder"], **netboot._flavour_fields(live, f["id"])))
-                re.compile(lv["iso_regex"].format(
-                    **netboot._flavour_fields(live, f["id"]), flavour="f", version="1"))
+                re.compile(
+                    lv["iso_regex"].format(
+                        **netboot._flavour_fields(live, f["id"]), flavour="f", version="1"
+                    )
+                )
         for url in urls:
             netboot.validate_source_url(_fill(url))
         if live:
@@ -989,7 +1238,8 @@ class TestBuiltInDistros:
     def test_live_folder_entries_use_the_installer_releases(self):
         fedora = _entry("fedora")
         assert [r["id"] for r in fedora["live"]["releases"]] == [
-            r["id"] for r in fedora["releases"]]
+            r["id"] for r in fedora["releases"]
+        ]
 
     def test_leap_15_installs_with_yast_and_16_with_agama(self):
         leap = _entry("opensuse-leap")
@@ -1003,13 +1253,17 @@ class TestBuiltInDistros:
     def test_el_installer_keeps_its_stage2(self):
         rocky = _entry("rocky")
         args = netboot.boot_args(rocky, "https://dl.rockylinux.org/pub/rocky", "9", 4)
-        assert args == ("inst.stage2=${boot-url}/os/4/stage2 inst.repo=https://"
-                        "dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os ip=dhcp")
+        assert args == (
+            "inst.stage2=${boot-url}/os/4/stage2 inst.repo=https://"
+            "dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os ip=dhcp"
+        )
 
     def test_arch_boot_args_carry_the_ipxe_mac(self):
         args = netboot.boot_args(_entry("arch"), "https://geo.mirror.pkgbuild.com", "latest", 5)
-        assert args == ("archiso_http_srv=${boot-url}/os/5/ archisobasedir=arch "
-                        "BOOTIF=01-${net0/mac:hexhyp} ip=dhcp")
+        assert args == (
+            "archiso_http_srv=${boot-url}/os/5/ archisobasedir=arch "
+            "BOOTIF=01-${net0/mac:hexhyp} ip=dhcp"
+        )
 
 
 def _listing(*names):
@@ -1025,18 +1279,29 @@ class TestListingDiscovery:
                         raise netboot.urllib.error.URLError("down")
                     return _Resp(body)
             raise netboot.urllib.error.URLError("not served")
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
 
     def test_fedora_newest_two_with_bodhi_dates(self, monkeypatch):
-        bodhi = json.dumps({"releases": [
-            {"name": "F45", "eol": "2027-11-24"}, {"name": "F44", "eol": "2027-06-02"},
-            {"name": "EPEL-9", "eol": None}]}).encode()
+        bodhi = json.dumps(
+            {
+                "releases": [
+                    {"name": "F45", "eol": "2027-11-24"},
+                    {"name": "F44", "eol": "2027-06-02"},
+                    {"name": "EPEL-9", "eol": None},
+                ]
+            }
+        ).encode()
         # Bodhi's URL also has /releases/ in it, so it is matched first.
-        self._serve(monkeypatch, {"bodhi": bodhi,
-                                  "/releases/": _listing("7/", "42/", "44/", "45/", "test/")})
+        self._serve(
+            monkeypatch,
+            {"bodhi": bodhi, "/releases/": _listing("7/", "42/", "44/", "45/", "test/")},
+        )
         found = netboot.discover_releases(_entry("fedora"))
         assert [(f["codename"], f["eol"]) for f in found] == [
-            ("45", "2027-11-24"), ("44", "2027-06-02")]
+            ("45", "2027-11-24"),
+            ("44", "2027-06-02"),
+        ]
         entry = netboot.with_discovered(_entry("fedora"), found)
         rel = {r["id"]: r for r in entry["releases"]}
         assert rel["45"]["label"] == "Fedora 45" and rel["45"]["default"]
@@ -1050,12 +1315,21 @@ class TestListingDiscovery:
         assert [f["codename"] for f in found] == ["10", "9", "8"]
 
     def test_ubuntu_default_is_newest_lts_and_dates_by_version(self, monkeypatch):
-        csv_text = (b"version,codename,series,created,release,eol,eol-server\n"
-                    b"26.04 LTS,Resolute Raccoon,resolute,2025-10-09,2026-04-23,2031-05-29\n"
-                    b"26.10,Stonking Stingray,stonking,2026-04-24,2026-10-15,2027-07-15\n"
-                    b"27.04,Tenacious T-Rex,tenacious,2026-10-16,2027-04-22,2028-01-20\n")
-        self._serve(monkeypatch, {"ubuntu.csv": csv_text, "releases.ubuntu.com/": _listing(
-            "22.04/", "24.04/", "26.04/", "26.10/", "27.04/", "noble/")})
+        csv_text = (
+            b"version,codename,series,created,release,eol,eol-server\n"
+            b"26.04 LTS,Resolute Raccoon,resolute,2025-10-09,2026-04-23,2031-05-29\n"
+            b"26.10,Stonking Stingray,stonking,2026-04-24,2026-10-15,2027-07-15\n"
+            b"27.04,Tenacious T-Rex,tenacious,2026-10-16,2027-04-22,2028-01-20\n"
+        )
+        self._serve(
+            monkeypatch,
+            {
+                "ubuntu.csv": csv_text,
+                "releases.ubuntu.com/": _listing(
+                    "22.04/", "24.04/", "26.04/", "26.10/", "27.04/", "noble/"
+                ),
+            },
+        )
         found = netboot.discover_releases(_entry("ubuntu"))
         assert [f["codename"] for f in found] == ["27.04", "26.10", "26.04", "24.04"]
         assert found[0]["eol"] == "2028-01-20"
@@ -1066,19 +1340,37 @@ class TestListingDiscovery:
         assert "22.04" in [r["id"] for r in entry["live"]["releases"]]
 
     def test_alpine_dates_from_releases_json(self, monkeypatch):
-        rel = json.dumps({"release_branches": [{"rel_branch": "edge"},
-                                               {"rel_branch": "v3.25", "eol_date": "2028-11-01"},
-                                               {"rel_branch": "v3.24", "eol_date": "2028-06-01"}]})
-        self._serve(monkeypatch, {"releases.json": rel.encode(), "/alpine/": _listing(
-            "v3.9/", "v3.22/", "v3.23/", "v3.24/", "v3.25/", "edge/", "latest-stable/")})
+        rel = json.dumps(
+            {
+                "release_branches": [
+                    {"rel_branch": "edge"},
+                    {"rel_branch": "v3.25", "eol_date": "2028-11-01"},
+                    {"rel_branch": "v3.24", "eol_date": "2028-06-01"},
+                ]
+            }
+        )
+        self._serve(
+            monkeypatch,
+            {
+                "releases.json": rel.encode(),
+                "/alpine/": _listing(
+                    "v3.9/", "v3.22/", "v3.23/", "v3.24/", "v3.25/", "edge/", "latest-stable/"
+                ),
+            },
+        )
         found = netboot.discover_releases(_entry("alpine"))
         assert [(f["codename"], f["eol"]) for f in found] == [
-            ("3.25", "2028-11-01"), ("3.24", "2028-06-01"), ("3.23", None), ("3.22", None)]
+            ("3.25", "2028-11-01"),
+            ("3.24", "2028-06-01"),
+            ("3.23", None),
+            ("3.22", None),
+        ]
 
     def test_live_only_distro_keeps_no_installer_list(self, monkeypatch):
         self._serve(monkeypatch, {"/stable/": _listing("20.3/", "21/", "22.3/", "23/")})
-        entry = netboot.with_discovered(_entry("linuxmint"),
-                                        netboot.discover_releases(_entry("linuxmint")))
+        entry = netboot.with_discovered(
+            _entry("linuxmint"), netboot.discover_releases(_entry("linuxmint"))
+        )
         assert "releases" not in entry
         assert entry["live"]["releases"][0]["id"] == "23"
 
@@ -1089,35 +1381,53 @@ class TestListingDiscovery:
 
 class TestUbuntuInstaller:
     def test_archive_is_newest_point_release_in_the_folder(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(_listing(
-            "ubuntu-24.04-netboot-amd64.tar.gz",
-            "ubuntu-24.04.4-netboot-amd64.tar.gz", "ubuntu-24.04.5-netboot-amd64.tar.gz",
-            "ubuntu-24.04.5-netboot-amd64.tar.gz.zsync", "ubuntu-24.04.10-wsl-amd64.wsl")))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda *a, **k: _Resp(
+                _listing(
+                    "ubuntu-24.04-netboot-amd64.tar.gz",
+                    "ubuntu-24.04.4-netboot-amd64.tar.gz",
+                    "ubuntu-24.04.5-netboot-amd64.tar.gz",
+                    "ubuntu-24.04.5-netboot-amd64.tar.gz.zsync",
+                    "ubuntu-24.04.10-wsl-amd64.wsl",
+                )
+            ),
+        )
         assert netboot.resolve_archive_url(
-            _entry("ubuntu"), "https://releases.ubuntu.com", "24.04") == (
-            "https://releases.ubuntu.com/24.04/ubuntu-24.04.5-netboot-amd64.tar.gz")
+            _entry("ubuntu"), "https://releases.ubuntu.com", "24.04"
+        ) == ("https://releases.ubuntu.com/24.04/ubuntu-24.04.5-netboot-amd64.tar.gz")
 
     def test_no_archive_for_release(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen",
-                            lambda *a, **k: _Resp(_listing("ubuntu-22.04.5-desktop-amd64.iso")))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda *a, **k: _Resp(_listing("ubuntu-22.04.5-desktop-amd64.iso")),
+        )
         with pytest.raises(netboot.NetbootError, match="No Ubuntu 22.04 netboot archive"):
             netboot.resolve_archive_url(_entry("ubuntu"), "https://r", "22.04")
 
-    GRUB = (b'menuentry "Install Ubuntu Server" {\n  linux linux iso-url=https://releases.'
-            b'ubuntu.com/26.04.1/ubuntu-26.04.1-live-server-amd64.iso ip=dhcp ---\n}\n')
+    GRUB = (
+        b'menuentry "Install Ubuntu Server" {\n  linux linux iso-url=https://releases.'
+        b"ubuntu.com/26.04.1/ubuntu-26.04.1-live-server-amd64.iso ip=dhcp ---\n}\n"
+    )
 
     def test_iso_url_is_read_from_the_archive_and_moved_to_the_mirror(self, tmp_path):
         archive = tmp_path / "u.tar.gz"
-        _archive(archive, {"./amd64/linux": b"K", "./amd64/initrd": b"I",
-                           "./amd64/grub/grub.cfg": self.GRUB})
+        _archive(
+            archive,
+            {"./amd64/linux": b"K", "./amd64/initrd": b"I", "./amd64/grub/grub.cfg": self.GRUB},
+        )
         e = _entry("ubuntu")
         values = netboot.extract_boot_files(archive, e, tmp_path / "out", "26.04")
-        assert values == {"iso_url": "https://releases.ubuntu.com/26.04.1/"
-                                     "ubuntu-26.04.1-live-server-amd64.iso"}
+        assert values == {
+            "iso_url": "https://releases.ubuntu.com/26.04.1/ubuntu-26.04.1-live-server-amd64.iso"
+        }
         moved = netboot.archive_values(e, "http://mirror.lan/ubuntu-releases", values)
         assert netboot.boot_args(e, "http://mirror.lan/ubuntu-releases", "26.04", 1, moved) == (
             "iso-url=http://mirror.lan/ubuntu-releases/26.04.1/"
-            "ubuntu-26.04.1-live-server-amd64.iso ip=dhcp")
+            "ubuntu-26.04.1-live-server-amd64.iso ip=dhcp"
+        )
 
     def test_archive_without_its_boot_menu_is_refused(self, tmp_path):
         archive = tmp_path / "u.tar.gz"
@@ -1128,11 +1438,17 @@ class TestUbuntuInstaller:
     def test_route_names_server_installer(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda i: None)
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(
-            _listing("ubuntu-26.04.1-netboot-amd64.tar.gz")))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda *a, **k: _Resp(_listing("ubuntu-26.04.1-netboot-amd64.tar.gz")),
+        )
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "ubuntu", "release": "26.04", "source": "mirror"}, follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={"distro": "ubuntu", "release": "26.04", "source": "mirror"},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
@@ -1168,16 +1484,22 @@ class TestExtraFiles:
         def fake_download(url, dest, max_bytes=netboot.ARCHIVE_MAX_BYTES):
             fetched.append((url, max_bytes))
             dest.write_bytes(KERNEL if url.endswith("vmlinuz-linux") else b"data")
+
         monkeypatch.setattr(netboot, "download", fake_download)
-        image_id = _netboot_image(catalog_id="arch", release="latest",
-                                  mirror="https://geo.mirror.pkgbuild.com")
+        image_id = _netboot_image(
+            catalog_id="arch", release="latest", mirror="https://geo.mirror.pkgbuild.com"
+        )
         img = _processed(monkeypatch, image_id)
         assert img.status == "ready", img.message
         d = config.BOOTROOT_DIR / "os" / str(image_id)
         assert (d / "arch/x86_64/airootfs.sfs").read_bytes() == b"data"
         assert (d / "arch/x86_64/airootfs.sha512").exists()
         assert [u.rsplit("/", 1)[-1] for u, _ in fetched] == [
-            "vmlinuz-linux", "initramfs-linux.img", "airootfs.sfs", "airootfs.sha512"]
+            "vmlinuz-linux",
+            "initramfs-linux.img",
+            "airootfs.sfs",
+            "airootfs.sha512",
+        ]
         # The root filesystem is far larger than a netboot archive.
         assert fetched[2][1] == netboot.LIVE_ISO_MAX_BYTES
         assert img.boot_args.startswith(f"archiso_http_srv=${{boot-url}}/os/{image_id}/ ")
@@ -1192,10 +1514,14 @@ class TestExtraFiles:
     def test_installer_pointing_at_the_mirror_is_not_reported_missing(self, client, monkeypatch):
         """A netboot installer's inst.repo= is the mirror, not an unpacked tree
         on Beacon, so startup must not ask for it to be reprocessed."""
-        monkeypatch.setattr(netboot, "download",
-                            lambda url, dest, max_bytes=0: dest.write_bytes(KERNEL))
-        image_id = _netboot_image(catalog_id="fedora", release="44",
-                                  mirror="https://dl.fedoraproject.org/pub/fedora/linux")
+        monkeypatch.setattr(
+            netboot, "download", lambda url, dest, max_bytes=0: dest.write_bytes(KERNEL)
+        )
+        image_id = _netboot_image(
+            catalog_id="fedora",
+            release="44",
+            mirror="https://dl.fedoraproject.org/pub/fedora/linux",
+        )
         img = _processed(monkeypatch, image_id)
         assert img.status == "ready" and "inst.repo=https://dl.fedoraproject.org" in img.boot_args
         db = app_db.SessionLocal()
@@ -1203,9 +1529,11 @@ class TestExtraFiles:
         db.close()
 
 
-FEDORA_SPINS = ('<a href="Fedora-Xfce-Live-43-1.6.x86_64.iso">x</a>'
-                '<a href="Fedora-Sway-Live-x86_64-43-1.6.iso">x</a>'
-                '<a href="Fedora-Spins-43-1.6-x86_64-CHECKSUM">x</a>')
+FEDORA_SPINS = (
+    '<a href="Fedora-Xfce-Live-43-1.6.x86_64.iso">x</a>'
+    '<a href="Fedora-Sway-Live-x86_64-43-1.6.iso">x</a>'
+    '<a href="Fedora-Spins-43-1.6-x86_64-CHECKSUM">x</a>'
+)
 
 
 class TestTemplateLive:
@@ -1215,12 +1543,17 @@ class TestTemplateLive:
         def fake(req, **k):
             seen.append(req.full_url)
             return _Resp(next(v for key, v in pages.items() if req.full_url.endswith(key)).encode())
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
         return seen
 
-    @pytest.mark.parametrize("flavour, name", [
-        ("xfce", "Fedora-Xfce-Live-43-1.6.x86_64.iso"),
-        ("sway", "Fedora-Sway-Live-x86_64-43-1.6.iso")])
+    @pytest.mark.parametrize(
+        "flavour, name",
+        [
+            ("xfce", "Fedora-Xfce-Live-43-1.6.x86_64.iso"),
+            ("sway", "Fedora-Sway-Live-x86_64-43-1.6.iso"),
+        ],
+    )
     def test_fedora_spin_both_file_name_styles(self, monkeypatch, flavour, name):
         seen = self._fake(monkeypatch, {"/43/Spins/x86_64/iso/": FEDORA_SPINS})
         live = _entry("fedora")["live"]
@@ -1229,16 +1562,25 @@ class TestTemplateLive:
         assert seen == ["https://m/releases/43/Spins/x86_64/iso/"]
 
     def test_ubuntu_desktop_never_picks_a_flavour_iso(self, monkeypatch):
-        self._fake(monkeypatch, {"/24.04/": '<a href="kubuntu-24.04.5-desktop-amd64.iso">x</a>'
-                                            '<a href="ubuntu-24.04.5.1-desktop-amd64.iso">x</a>'
-                                            '<a href="ubuntu-24.04-desktop-amd64.iso">x</a>'
-                                            '<a href="ubuntu-24.04.4-desktop-amd64.iso">x</a>'})
+        self._fake(
+            monkeypatch,
+            {
+                "/24.04/": '<a href="kubuntu-24.04.5-desktop-amd64.iso">x</a>'
+                '<a href="ubuntu-24.04.5.1-desktop-amd64.iso">x</a>'
+                '<a href="ubuntu-24.04-desktop-amd64.iso">x</a>'
+                '<a href="ubuntu-24.04.4-desktop-amd64.iso">x</a>'
+            },
+        )
         live = _entry("ubuntu")["live"]
-        assert netboot.live_mirror(_entry("ubuntu"), live, "ubuntu") == "https://releases.ubuntu.com"
-        assert netboot.live_mirror(_entry("ubuntu"), live, "kubuntu") == "https://cdimage.ubuntu.com"
+        assert (
+            netboot.live_mirror(_entry("ubuntu"), live, "ubuntu") == "https://releases.ubuntu.com"
+        )
+        assert (
+            netboot.live_mirror(_entry("ubuntu"), live, "kubuntu") == "https://cdimage.ubuntu.com"
+        )
         assert netboot.resolve_flavour_iso_url(
-            live, "ubuntu", "https://releases.ubuntu.com", "24.04") == (
-            "https://releases.ubuntu.com/24.04/ubuntu-24.04.5.1-desktop-amd64.iso")
+            live, "ubuntu", "https://releases.ubuntu.com", "24.04"
+        ) == ("https://releases.ubuntu.com/24.04/ubuntu-24.04.5.1-desktop-amd64.iso")
 
     def test_flavour_only_offered_for_its_releases(self):
         live = _entry("rocky")["live"]
@@ -1251,9 +1593,18 @@ class TestTemplateLive:
         monkeypatch.setattr(image_svc, "process_image", lambda i: None)
         self._fake(monkeypatch, {"/43/Spins/x86_64/iso/": FEDORA_SPINS})
         _login(client)
-        r = client.post("/images/netboot", data={
-            "distro": "fedora", "variant": "live", "flavour": "xfce", "live_release": "43",
-            "mirror": "", "source": "mirror"}, follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={
+                "distro": "fedora",
+                "variant": "live",
+                "flavour": "xfce",
+                "live_release": "43",
+                "mirror": "",
+                "source": "mirror",
+            },
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
@@ -1272,12 +1623,20 @@ class TestTemplateLive:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
         (tmp_path / "images").mkdir()
         (tmp_path / "images" / "f.iso").write_bytes(b"iso")
-        monkeypatch.setattr(image_svc, "_list_iso", lambda p: [
-            "boot/x86_64/loader/linux", "boot/x86_64/loader/initrd", "LiveOS/squashfs.img"])
+        monkeypatch.setattr(
+            image_svc,
+            "_list_iso",
+            lambda p: [
+                "boot/x86_64/loader/linux",
+                "boot/x86_64/loader/initrd",
+                "LiveOS/squashfs.img",
+            ],
+        )
 
         def fake_extract(iso_path, member, dest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(member.encode())
+
         monkeypatch.setattr(image_svc, "_extract_one", fake_extract)
         monkeypatch.setattr(netboot, "download", lambda *a, **k: pytest.fail("no download"))
         image_id = _netboot_image(catalog_id="fedora", variant="live", release="kde")
@@ -1290,8 +1649,9 @@ class TestTemplateLive:
         d = config.BOOTROOT_DIR / "os" / str(image_id)
         assert (d / "vmlinuz").read_bytes() == b"boot/x86_64/loader/linux"
         assert (d / "filesystem.squashfs").read_bytes() == b"LiveOS/squashfs.img"
-        assert img.boot_args == (f"root=live:${{boot-url}}/os/{image_id}/filesystem.squashfs "
-                                 "rd.live.image ip=dhcp")
+        assert img.boot_args == (
+            f"root=live:${{boot-url}}/os/{image_id}/filesystem.squashfs rd.live.image ip=dhcp"
+        )
 
     def test_casper_live_is_unpacked_for_nfs(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
@@ -1299,8 +1659,11 @@ class TestTemplateLive:
         (tmp_path / "images").mkdir()
         iso = tmp_path / "images" / "m.iso"
         iso.write_bytes(b"iso")
-        monkeypatch.setattr(image_svc, "_list_iso", lambda p: [
-            "casper/vmlinuz", "casper/initrd.lz", "casper/filesystem.squashfs"])
+        monkeypatch.setattr(
+            image_svc,
+            "_list_iso",
+            lambda p: ["casper/vmlinuz", "casper/initrd.lz", "casper/filesystem.squashfs"],
+        )
 
         def fake_extract(iso_path, member, dest):
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1309,6 +1672,7 @@ class TestTemplateLive:
         def fake_tree(iso_path, dest):
             (dest / "casper").mkdir(parents=True)
             (dest / "casper" / "filesystem.squashfs").write_bytes(b"root")
+
         monkeypatch.setattr(image_svc, "_extract_one", fake_extract)
         monkeypatch.setattr(image_svc, "_extract_tree", fake_tree)
         image_id = _netboot_image(catalog_id="linuxmint", variant="live", release="xfce")
@@ -1318,10 +1682,12 @@ class TestTemplateLive:
         db.close()
         img = _processed(monkeypatch, image_id)
         assert img.status == "ready", img.message
-        assert img.boot_args == (f"boot=casper netboot=nfs nfsroot=${{server-ip}}:/nfs/{image_id} "
-                                 "ip=dhcp")
+        assert img.boot_args == (
+            f"boot=casper netboot=nfs nfsroot=${{server-ip}}:/nfs/{image_id} ip=dhcp"
+        )
         assert (config.BOOTROOT_DIR / "os" / str(image_id) / "initrd").read_bytes() == (
-            b"casper/initrd.lz")
+            b"casper/initrd.lz"
+        )
         assert not (config.BOOTROOT_DIR / "os" / str(image_id) / "filesystem.squashfs").exists()
         assert not iso.exists() and img.size_bytes == 4
         assert "served over NFS" in img.message
@@ -1332,16 +1698,21 @@ class TestTemplateLive:
 
 def test_newest_centos_live_build_by_date():
     """The x86_64 in CentOS Stream's live ISO names is not a version number."""
-    names = ["CentOS-Stream-Image-KDE-Live.x86_64-10-202608080808.iso",
-             "CentOS-Stream-Image-KDE-Live.x86_64-10-202604020202.iso"]
+    names = [
+        "CentOS-Stream-Image-KDE-Live.x86_64-10-202608080808.iso",
+        "CentOS-Stream-Image-KDE-Live.x86_64-10-202604020202.iso",
+    ]
     assert max(names, key=netboot._version_key) == names[0]
-    assert sorted(["ubuntu-26.04.1-x", "ubuntu-26.04-netboot-amd64"],
-                  key=netboot._version_key)[-1] == "ubuntu-26.04.1-x"
+    assert (
+        sorted(["ubuntu-26.04.1-x", "ubuntu-26.04-netboot-amd64"], key=netboot._version_key)[-1]
+        == "ubuntu-26.04.1-x"
+    )
 
 
 class TestEndOfLifeSetting:
     def _set(self, value):
         from app.store import set_setting
+
         db = app_db.SessionLocal()
         set_setting(db, "netboot_show_eol", value)
         db.close()
@@ -1350,8 +1721,10 @@ class TestEndOfLifeSetting:
         page = client.get("/images").text
         catalog = json.loads(re.search(r"var catalog = (\[.*?\]);\n", page, re.S).group(1))
         d = next(x for x in catalog if x["id"] == distro_id)
-        return ([r["id"] for r in d["releases"]],
-                [r["id"] for r in (d.get("live") or {}).get("releases", [])])
+        return (
+            [r["id"] for r in d["releases"]],
+            [r["id"] for r in (d.get("live") or {}).get("releases", [])],
+        )
 
     def test_shown_by_default(self, client):
         _login(client)
@@ -1366,24 +1739,37 @@ class TestEndOfLifeSetting:
         installer, live = self._page_releases(client, "debian")
         assert "bullseye" not in installer and "bullseye" not in live
         assert "trixie" in installer
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "bullseye", "source": "mirror"})
+        r = client.post(
+            "/images/netboot", data={"distro": "debian", "release": "bullseye", "source": "mirror"}
+        )
         assert "Debian 11 (bullseye) has reached its end of life" in r.text
-        r = client.post("/images/netboot", data={
-            "distro": "opensuse-leap", "release": "15.6", "source": "mirror"})
+        r = client.post(
+            "/images/netboot",
+            data={"distro": "opensuse-leap", "release": "15.6", "source": "mirror"},
+        )
         assert "openSUSE Leap 15.6 has reached its end of life" in r.text
         db = app_db.SessionLocal()
         assert db.execute(select(Image)).first() is None
         db.close()
-        r = client.post("/images/netboot", data={
-            "distro": "debian", "release": "trixie", "source": "mirror"},
-            follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={"distro": "debian", "release": "trixie", "source": "mirror"},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
 
     def test_existing_images_are_kept(self, client):
         db = app_db.SessionLocal()
-        db.add(Image(name="Debian 11 bullseye (netboot)", filename="x", source="netboot",
-                     catalog_id="debian", release="bullseye", status="ready"))
+        db.add(
+            Image(
+                name="Debian 11 bullseye (netboot)",
+                filename="x",
+                source="netboot",
+                catalog_id="debian",
+                release="bullseye",
+                status="ready",
+            )
+        )
         db.commit()
         db.close()
         _login(client)
@@ -1392,47 +1778,80 @@ class TestEndOfLifeSetting:
 
     def test_settings_checkbox_saves(self, client):
         _login(client)
-        assert 'id="netboot_show_eol" name="netboot_show_eol" checked' in client.get(
-            "/settings").text
+        assert (
+            'id="netboot_show_eol" name="netboot_show_eol" checked' in client.get("/settings").text
+        )
         client.post("/settings", data={"server_ip": "10.0.0.5"})
         db = app_db.SessionLocal()
         from app.store import get_setting
+
         assert get_setting(db, "netboot_show_eol") == "0"
         db.close()
 
 
 class TestArchLive:
     def test_endeavouros_newest_dated_iso(self, monkeypatch):
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda *a, **k: _Resp(_listing(
-            "EndeavourOS_Cassini_Nova-03-2023.iso", "EndeavourOS_Titan-Neo-2026.04.27.iso",
-            "EndeavourOS_Titan-Nova-2026.08.15.iso", "EndeavourOS_Titan-Nova-2026.08.15.iso.sig",
-            "EndeavourOS_Ganymede-2025.11.24.iso")))
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda *a, **k: _Resp(
+                _listing(
+                    "EndeavourOS_Cassini_Nova-03-2023.iso",
+                    "EndeavourOS_Titan-Neo-2026.04.27.iso",
+                    "EndeavourOS_Titan-Nova-2026.08.15.iso",
+                    "EndeavourOS_Titan-Nova-2026.08.15.iso.sig",
+                    "EndeavourOS_Ganymede-2025.11.24.iso",
+                )
+            ),
+        )
         live = _entry("arch")["live"]
         assert netboot.resolve_flavour_iso_url(
-            live, "endeavouros", "https://mirror.alpix.eu/endeavouros", "latest") == (
-            "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso")
+            live, "endeavouros", "https://mirror.alpix.eu/endeavouros", "latest"
+        ) == ("https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso")
 
     def test_cachyos_newest_build_folder(self, monkeypatch):
-        pages = {"/ISO/desktop/": _listing("260426/", "260628/", "260809/"),
-                 "/ISO/desktop/260809/": _listing("cachyos-desktop-linux-260809.iso",
-                                                  "cachyos-desktop-linux-260809.iso.sig")}
-        monkeypatch.setattr(netboot.urllib.request, "urlopen", lambda req, **k: _Resp(
-            next(v for key, v in sorted(pages.items(), key=lambda kv: -len(kv[0]))
-                 if req.full_url.endswith(key))))
+        pages = {
+            "/ISO/desktop/": _listing("260426/", "260628/", "260809/"),
+            "/ISO/desktop/260809/": _listing(
+                "cachyos-desktop-linux-260809.iso", "cachyos-desktop-linux-260809.iso.sig"
+            ),
+        }
+        monkeypatch.setattr(
+            netboot.urllib.request,
+            "urlopen",
+            lambda req, **k: _Resp(
+                next(
+                    v
+                    for key, v in sorted(pages.items(), key=lambda kv: -len(kv[0]))
+                    if req.full_url.endswith(key)
+                )
+            ),
+        )
         live = _entry("arch")["live"]
         assert netboot.resolve_flavour_iso_url(
-            live, "cachyos", "https://mirror.cachyos.org", "latest") == (
-            "https://mirror.cachyos.org/ISO/desktop/260809/cachyos-desktop-linux-260809.iso")
+            live, "cachyos", "https://mirror.cachyos.org", "latest"
+        ) == ("https://mirror.cachyos.org/ISO/desktop/260809/cachyos-desktop-linux-260809.iso")
 
     def test_route_names_the_derivative(self, client, tmp_path, monkeypatch):
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda i: None)
-        monkeypatch.setattr(netboot, "resolve_flavour_iso_url",
-                            lambda live, flavour, mirror, version: f"{mirror}/iso/e.iso")
+        monkeypatch.setattr(
+            netboot,
+            "resolve_flavour_iso_url",
+            lambda live, flavour, mirror, version: f"{mirror}/iso/e.iso",
+        )
         _login(client)
-        client.post("/images/netboot", data={
-            "distro": "arch", "variant": "live", "flavour": "endeavouros",
-            "live_release": "latest", "mirror": "", "source": "mirror"})
+        client.post(
+            "/images/netboot",
+            data={
+                "distro": "arch",
+                "variant": "live",
+                "flavour": "endeavouros",
+                "live_release": "latest",
+                "mirror": "",
+                "source": "mirror",
+            },
+        )
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert img.name == "EndeavourOS Live"
@@ -1443,15 +1862,23 @@ class TestArchLive:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
         (tmp_path / "images").mkdir()
         (tmp_path / "images" / "c.iso").write_bytes(b"iso")
-        monkeypatch.setattr(image_svc, "_list_iso", lambda p: [
-            "arch/boot/x86_64/vmlinuz-linux-cachyos", "arch/boot/x86_64/vmlinuz-linux-cachyos-lts",
-            "arch/boot/x86_64/initramfs-linux-cachyos.img",
-            "arch/boot/x86_64/initramfs-linux-cachyos-lts.img",
-            "arch/x86_64/airootfs.sfs", "arch/x86_64/airootfs.sha512"])
+        monkeypatch.setattr(
+            image_svc,
+            "_list_iso",
+            lambda p: [
+                "arch/boot/x86_64/vmlinuz-linux-cachyos",
+                "arch/boot/x86_64/vmlinuz-linux-cachyos-lts",
+                "arch/boot/x86_64/initramfs-linux-cachyos.img",
+                "arch/boot/x86_64/initramfs-linux-cachyos-lts.img",
+                "arch/x86_64/airootfs.sfs",
+                "arch/x86_64/airootfs.sha512",
+            ],
+        )
 
         def fake_extract(iso_path, member, dest):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(member.encode())
+
         monkeypatch.setattr(image_svc, "_extract_one", fake_extract)
         image_id = _netboot_image(catalog_id="arch", variant="live", release="cachyos")
         db = app_db.SessionLocal()
@@ -1473,6 +1900,7 @@ class TestArchLive:
 
 class _Stream(io.BytesIO):
     """A response that serves data, then stalls (raises) after `cut` bytes."""
+
     def __init__(self, data, status=200, headers=None, cut=None):
         super().__init__(data)
         self.status, self.headers, self.cut = status, headers or {}, cut
@@ -1503,15 +1931,20 @@ class TestDownloadResume:
             offset = int(rng[6:-1]) if rng else 0
             calls.append(offset)
             return plan[len(calls) - 1](offset)
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
         monkeypatch.setattr(netboot, "_RETRY_PAUSE", 0)
         return calls
 
     def test_stall_resumes_where_it_stopped(self, tmp_path, monkeypatch):
         d, n = self.DATA, len(self.DATA)
-        calls = self._server(monkeypatch, [
-            lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
-            lambda o: _Stream(d[o:], 206, {"Content-Range": f"bytes {o}-{n - 1}/{n}"})])
+        calls = self._server(
+            monkeypatch,
+            [
+                lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
+                lambda o: _Stream(d[o:], 206, {"Content-Range": f"bytes {o}-{n - 1}/{n}"}),
+            ],
+        )
         netboot.download("https://m/x.iso", tmp_path / "x.iso")
         assert calls == [0, 3000]
         assert (tmp_path / "x.iso").read_bytes() == d
@@ -1525,27 +1958,38 @@ class TestDownloadResume:
 
     def test_connection_closed_early_is_resumed(self, tmp_path, monkeypatch):
         d, n = self.DATA, len(self.DATA)
-        calls = self._server(monkeypatch, [
-            lambda o: _Stream(d[:4000], headers={"Content-Length": str(n)}),
-            lambda o: _Stream(d[o:], 206, {"Content-Range": f"bytes {o}-{n - 1}/{n}"})])
+        calls = self._server(
+            monkeypatch,
+            [
+                lambda o: _Stream(d[:4000], headers={"Content-Length": str(n)}),
+                lambda o: _Stream(d[o:], 206, {"Content-Range": f"bytes {o}-{n - 1}/{n}"}),
+            ],
+        )
         netboot.download("https://m/x.iso", tmp_path / "x.iso")
         assert calls == [0, 4000] and (tmp_path / "x.iso").read_bytes() == d
 
-    def test_resume_answered_from_byte_zero_keeps_the_whole_file(self, tmp_path,
-                                                                 monkeypatch):
+    def test_resume_answered_from_byte_zero_keeps_the_whole_file(self, tmp_path, monkeypatch):
         d, n = self.DATA, len(self.DATA)
-        self._server(monkeypatch, [
-            lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
-            lambda o: _Stream(d, 206, {"Content-Range": f"bytes 0-{n - 1}/{n}"})])
+        self._server(
+            monkeypatch,
+            [
+                lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
+                lambda o: _Stream(d, 206, {"Content-Range": f"bytes 0-{n - 1}/{n}"}),
+            ],
+        )
         netboot.download("https://m/x.iso", tmp_path / "x.iso")
         assert (tmp_path / "x.iso").read_bytes() == d
 
     def test_resume_at_the_wrong_offset_starts_over(self, tmp_path, monkeypatch):
         d, n = self.DATA, len(self.DATA)
-        calls = self._server(monkeypatch, [
-            lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
-            lambda o: _Stream(d[100:], 206, {"Content-Range": f"bytes 100-{n - 1}/{n}"}),
-            lambda o: _Stream(d, headers={"Content-Length": str(n)})])
+        calls = self._server(
+            monkeypatch,
+            [
+                lambda o: _Stream(d, headers={"Content-Length": str(n)}, cut=3000),
+                lambda o: _Stream(d[100:], 206, {"Content-Range": f"bytes 100-{n - 1}/{n}"}),
+                lambda o: _Stream(d, headers={"Content-Length": str(n)}),
+            ],
+        )
         netboot.download("https://m/x.iso", tmp_path / "x.iso")
         assert calls == [0, 3000, 0]
         assert (tmp_path / "x.iso").read_bytes() == d
@@ -1564,6 +2008,7 @@ class TestDownloadResume:
         def fake(req, timeout):
             calls.append(1)
             raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
+
         monkeypatch.setattr(netboot.urllib.request, "urlopen", fake)
         with pytest.raises(netboot.NetbootError, match="answered 404"):
             netboot.download("https://m/x.iso", tmp_path / "x.iso")
@@ -1573,30 +2018,44 @@ class TestDownloadResume:
 class TestXcpng:
     def test_netinstall_files_laid_out_like_an_iso_image(self, client, monkeypatch):
         import gzip as _gzip
+
         files = {"vmlinuz": KERNEL, "install.img": b"INSTALL", "xen.gz": _gzip.compress(b"XEN")}
         fetched = []
 
         def fake_download(url, dest, max_bytes=netboot.ARCHIVE_MAX_BYTES):
             fetched.append(url)
             dest.write_bytes(files[url.rsplit("/", 1)[-1]])
+
         monkeypatch.setattr(netboot, "download", fake_download)
         built = []
-        monkeypatch.setattr(image_svc, "_build_xcpng_grub",
-                            lambda img, d, args, ip: built.append(args) or
-                            (d / "bootx64.efi").write_bytes(b"EFI"))
-        image_id = _netboot_image(catalog_id="xcp-ng", release="8.3",
-                                  mirror="https://updates.xcp-ng.org")
+        monkeypatch.setattr(
+            image_svc,
+            "_build_xcpng_grub",
+            lambda img, d, args, ip: built.append(args) or (d / "bootx64.efi").write_bytes(b"EFI"),
+        )
+        image_id = _netboot_image(
+            catalog_id="xcp-ng", release="8.3", mirror="https://updates.xcp-ng.org"
+        )
         img = _processed(monkeypatch, image_id)
         assert img.status == "ready", img.message
-        assert fetched == ["https://updates.xcp-ng.org/netinstall/8.3/boot/vmlinuz",
-                           "https://updates.xcp-ng.org/netinstall/8.3/install.img",
-                           "https://updates.xcp-ng.org/netinstall/8.3/boot/xen.gz"]
+        assert fetched == [
+            "https://updates.xcp-ng.org/netinstall/8.3/boot/vmlinuz",
+            "https://updates.xcp-ng.org/netinstall/8.3/install.img",
+            "https://updates.xcp-ng.org/netinstall/8.3/boot/xen.gz",
+        ]
         d = config.BOOTROOT_DIR / "os" / str(image_id)
         assert sorted(p.name for p in d.iterdir()) == [
-            "bootx64.efi", "install.img", "vmlinuz", "xen"]
+            "bootx64.efi",
+            "install.img",
+            "vmlinuz",
+            "xen",
+        ]
         assert (d / "xen").read_bytes() == b"XEN"
         assert (img.os_family, img.kernel_path, img.initrd_path) == (
-            "xcpng", f"os/{image_id}/xen", f"os/{image_id}/vmlinuz")
+            "xcpng",
+            f"os/{image_id}/xen",
+            f"os/{image_id}/vmlinuz",
+        )
         assert img.boot_args == image_svc.XCPNG_DOM0_ARGS == built[0]
         assert img.name == "n"
         db = app_db.SessionLocal()
@@ -1607,8 +2066,9 @@ class TestXcpng:
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         monkeypatch.setattr(image_svc, "process_image", lambda i: None)
         _login(client)
-        client.post("/images/netboot", data={"distro": "xcp-ng", "release": "8.3",
-                                             "source": "mirror"})
+        client.post(
+            "/images/netboot", data={"distro": "xcp-ng", "release": "8.3", "source": "mirror"}
+        )
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert img.name == "XCP-ng 8.3 (netboot)" and img.source_url == ""
@@ -1624,48 +2084,41 @@ class TestCurrentBuild:
     (texts copied from the real mirrors)."""
 
     PAGES = {
-        "https://deb.debian.org/debian/dists/trixie/Release":
-            "Origin: Debian\nVersion: 13.7\nCodename: trixie\n",
-        "https://deb.debian.org/debian/dists/forky/Release":
-            "Origin: Debian\nSuite: testing\nCodename: forky\n",
-        "https://releases.ubuntu.com/26.04/":
-            '<a href="ubuntu-26.04-desktop-amd64.iso">x</a>'
-            '<a href="ubuntu-26.04.1-desktop-amd64.iso">x</a>'
-            '<a href="ubuntu-26.04.1-netboot-amd64.tar.gz">x</a>',
-        "https://dl.rockylinux.org/pub/rocky/":
-            '<a href="10.0/">10.0/</a><a href="10.1/">10.1/</a><a href="10.2/">10.2/</a>'
-            '<a href="9.6/">9.6/</a><a href="10/">10/</a>',
-        "https://mirror.stream.centos.org/10-stream/COMPOSE_ID":
-            "CentOS-Stream-10-20261013.0\n",
-        "https://download.opensuse.org/tumbleweed/repo/oss/media.1/products":
-            "/ openSUSE 20261016-1\n",
-        "https://http.kali.org/kali/dists/kali-rolling/Release":
-            "Origin: Kali\nCodename: kali-rolling\nDate: Fri, 16 Oct 2026 00:06:16 UTC\n",
-        "https://geo.mirror.pkgbuild.com/iso/latest/":
-            '<a href="archlinux-2026.10.01-x86_64.iso">x</a>',
-        "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/":
-            '<a href="alpine-netboot-3.22.5-x86_64.tar.gz">x</a>'
-            '<a href="alpine-netboot-3.22.6-x86_64.tar.gz">x</a>',
-        "https://updates.xcp-ng.org/netinstall/8.3/.treeinfo":
-            "[platform]\nname = XCP\nversion = 3.4.0\n\n[branding]\nname = XCP-ng\n"
-            "version = 8.3.0\n",
+        "https://deb.debian.org/debian/dists/trixie/Release": "Origin: Debian\nVersion: 13.7\nCodename: trixie\n",
+        "https://deb.debian.org/debian/dists/forky/Release": "Origin: Debian\nSuite: testing\nCodename: forky\n",
+        "https://releases.ubuntu.com/26.04/": '<a href="ubuntu-26.04-desktop-amd64.iso">x</a>'
+        '<a href="ubuntu-26.04.1-desktop-amd64.iso">x</a>'
+        '<a href="ubuntu-26.04.1-netboot-amd64.tar.gz">x</a>',
+        "https://dl.rockylinux.org/pub/rocky/": '<a href="10.0/">10.0/</a><a href="10.1/">10.1/</a><a href="10.2/">10.2/</a>'
+        '<a href="9.6/">9.6/</a><a href="10/">10/</a>',
+        "https://mirror.stream.centos.org/10-stream/COMPOSE_ID": "CentOS-Stream-10-20261013.0\n",
+        "https://download.opensuse.org/tumbleweed/repo/oss/media.1/products": "/ openSUSE 20261016-1\n",
+        "https://http.kali.org/kali/dists/kali-rolling/Release": "Origin: Kali\nCodename: kali-rolling\nDate: Fri, 16 Oct 2026 00:06:16 UTC\n",
+        "https://geo.mirror.pkgbuild.com/iso/latest/": '<a href="archlinux-2026.10.01-x86_64.iso">x</a>',
+        "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/": '<a href="alpine-netboot-3.22.5-x86_64.tar.gz">x</a>'
+        '<a href="alpine-netboot-3.22.6-x86_64.tar.gz">x</a>',
+        "https://updates.xcp-ng.org/netinstall/8.3/.treeinfo": "[platform]\nname = XCP\nversion = 3.4.0\n\n[branding]\nname = XCP-ng\n"
+        "version = 8.3.0\n",
     }
 
     @pytest.fixture(autouse=True)
     def fake_mirror(self, monkeypatch):
         monkeypatch.setattr(netboot, "_fetch_text", lambda url: self.PAGES.get(url))
 
-    @pytest.mark.parametrize("distro,release,build", [
-        ("debian", "trixie", "13.7"),
-        ("ubuntu", "26.04", "26.04.1"),
-        ("rocky", "10", "10.2"),
-        ("centos-stream", "10", "20261013.0"),
-        ("opensuse-tumbleweed", "tumbleweed", "20261016"),
-        ("kali", "kali-rolling", "16 Oct 2026"),
-        ("arch", "latest", "2026.10.01"),
-        ("alpine", "3.22", "3.22.6"),
-        ("xcp-ng", "8.3", "8.3.0"),
-    ])
+    @pytest.mark.parametrize(
+        "distro,release,build",
+        [
+            ("debian", "trixie", "13.7"),
+            ("ubuntu", "26.04", "26.04.1"),
+            ("rocky", "10", "10.2"),
+            ("centos-stream", "10", "20261013.0"),
+            ("opensuse-tumbleweed", "tumbleweed", "20261016"),
+            ("kali", "kali-rolling", "16 Oct 2026"),
+            ("arch", "latest", "2026.10.01"),
+            ("alpine", "3.22", "3.22.6"),
+            ("xcp-ng", "8.3", "8.3.0"),
+        ],
+    )
     def test_read_from_the_mirror(self, distro, release, build):
         assert netboot.current_build(netboot.catalog_entry(distro), release) == build
 
@@ -1706,8 +2159,9 @@ class TestCurrentBuild:
 
     def test_results_are_kept_for_a_while(self, monkeypatch):
         calls = []
-        monkeypatch.setattr(netboot, "current_build",
-                            lambda entry, release: calls.append(release) or "13.7")
+        monkeypatch.setattr(
+            netboot, "current_build", lambda entry, release: calls.append(release) or "13.7"
+        )
         monkeypatch.setattr(netboot, "_build_cache", {})
         entry = netboot.catalog_entry("debian")
         assert _REAL_CACHED_BUILD(entry, "trixie") == "13.7"
@@ -1728,6 +2182,7 @@ class TestPreReleases:
 
     def _set(self, value):
         from app.store import set_setting
+
         db = app_db.SessionLocal()
         set_setting(db, "netboot_show_prerelease", value)
         db.close()
@@ -1741,8 +2196,9 @@ class TestPreReleases:
         self._serve(monkeypatch, {"/releases/test/": _listing("44_Beta/", "45_Beta/")})
         found = netboot.discover_prereleases(_entry("fedora"))
         assert [(p["id"], p["label"]) for p in found] == [
-            ("45_Beta", "Fedora 45 Beta — pre-release"), ("44_Beta", "Fedora 44 Beta "
-                                                                "— pre-release")]
+            ("45_Beta", "Fedora 45 Beta — pre-release"),
+            ("44_Beta", "Fedora 44 Beta — pre-release"),
+        ]
         entry = netboot.with_prereleases(_entry("fedora"), found)
         # 44 is out, so its leftover beta is not offered; the release stays the default.
         assert [r["id"] for r in entry["releases"]] == ["45_Beta", "44", "43"]
@@ -1752,52 +2208,82 @@ class TestPreReleases:
     def test_fedora_beta_boots_from_releases_test(self):
         fedora, mirror = _entry("fedora"), "https://dl.fedoraproject.org/pub/fedora/linux"
         urls = dict(netboot.boot_file_urls(fedora, mirror, "45_Beta"))
-        assert urls["Kernel"] == (f"{mirror}/releases/test/45_Beta/Everything/x86_64/os/"
-                                  "images/pxeboot/vmlinuz")
+        assert urls["Kernel"] == (
+            f"{mirror}/releases/test/45_Beta/Everything/x86_64/os/images/pxeboot/vmlinuz"
+        )
         assert netboot.boot_args(fedora, mirror, "45_Beta") == (
-            f"inst.repo={mirror}/releases/test/45_Beta/Everything/x86_64/os ip=dhcp")
+            f"inst.repo={mirror}/releases/test/45_Beta/Everything/x86_64/os ip=dhcp"
+        )
         # A release is left as it was.
         assert dict(netboot.boot_file_urls(fedora, mirror, "44"))["Kernel"].startswith(
-            f"{mirror}/releases/44/")
+            f"{mirror}/releases/44/"
+        )
 
     def test_fedora_beta_live_iso_from_releases_test(self, monkeypatch):
-        self._serve(monkeypatch, {"/releases/test/45_Beta/KDE/x86_64/iso": _listing(
-            "Fedora-KDE-Desktop-Live-45_Beta-1.3.x86_64.iso",
-            "Fedora-KDE-iso-45_Beta-1.3-x86_64-CHECKSUM")})
+        self._serve(
+            monkeypatch,
+            {
+                "/releases/test/45_Beta/KDE/x86_64/iso": _listing(
+                    "Fedora-KDE-Desktop-Live-45_Beta-1.3.x86_64.iso",
+                    "Fedora-KDE-iso-45_Beta-1.3-x86_64-CHECKSUM",
+                )
+            },
+        )
         e = _entry("fedora")
         assert netboot.resolve_release_iso_url(
-            e, e["live"], "kde", e["default_mirror"], "45_Beta") == (
+            e, e["live"], "kde", e["default_mirror"], "45_Beta"
+        ) == (
             "https://dl.fedoraproject.org/pub/fedora/linux/releases/test/45_Beta/KDE/x86_64/"
-            "iso/Fedora-KDE-Desktop-Live-45_Beta-1.3.x86_64.iso")
+            "iso/Fedora-KDE-Desktop-Live-45_Beta-1.3.x86_64.iso"
+        )
 
     def test_rocky_betas_on_the_staging_mirror_newest_per_major(self, monkeypatch):
-        self._serve(monkeypatch, {"stg/rocky/": _listing(
-            "10/", "10-BETA/", "10.2-BETA/", "10.2-RC2/", "10.3-BETA/", "9.9-BETA/", "9.9/")})
+        self._serve(
+            monkeypatch,
+            {
+                "stg/rocky/": _listing(
+                    "10/", "10-BETA/", "10.2-BETA/", "10.2-RC2/", "10.3-BETA/", "9.9-BETA/", "9.9/"
+                )
+            },
+        )
         found = netboot.discover_prereleases(_entry("rocky"))
         assert [p["id"] for p in found] == ["10.3-BETA", "9.9-BETA"]
         assert found[0]["mirror"] == "https://dl.rockylinux.org/stg/rocky"
         rocky = netboot.for_release(_entry("rocky"), "10.3-BETA")
         assert rocky["default_mirror"] == "https://dl.rockylinux.org/stg/rocky"
         assert netboot.for_release(_entry("rocky"), "10")["default_mirror"] == (
-            "https://dl.rockylinux.org/pub/rocky")
+            "https://dl.rockylinux.org/pub/rocky"
+        )
 
     def test_rocky_beta_live_iso_and_desktops_of_its_major(self, monkeypatch):
         e = _entry("rocky")
-        self._serve(monkeypatch, {"stg/rocky/9.9-BETA/live/x86_64": _listing(
-            "Rocky-9-XFCE-x86_64-latest.iso", "Rocky-9.9-XFCE-x86_64-20261002.0.iso")})
+        self._serve(
+            monkeypatch,
+            {
+                "stg/rocky/9.9-BETA/live/x86_64": _listing(
+                    "Rocky-9-XFCE-x86_64-latest.iso", "Rocky-9.9-XFCE-x86_64-20261002.0.iso"
+                )
+            },
+        )
         lv = netboot.live_for_release(e, e["live"], "9.9-BETA")
         assert lv["default_mirror"] == "https://dl.rockylinux.org/stg/rocky"
         assert netboot.resolve_release_iso_url(
-            e, e["live"], "xfce", lv["default_mirror"], "9.9-BETA").endswith(
-            "/stg/rocky/9.9-BETA/live/x86_64/Rocky-9.9-XFCE-x86_64-20261002.0.iso")
+            e, e["live"], "xfce", lv["default_mirror"], "9.9-BETA"
+        ).endswith("/stg/rocky/9.9-BETA/live/x86_64/Rocky-9.9-XFCE-x86_64-20261002.0.iso")
         # Xfce is published for 9 and 8, so for 9.9's beta too, not for 10.3's.
         assert netboot.validate_flavour(e["live"], "xfce", "9.9-BETA") == "xfce"
         with pytest.raises(netboot.NetbootError, match="only published"):
             netboot.validate_flavour(e["live"], "xfce", "10.3-BETA")
 
     def test_released_point_release_hides_its_beta(self, monkeypatch):
-        self._serve(monkeypatch, {"vault.almalinux.org/": _listing(
-            "8.10-beta/", "9.8-beta/", "9.9-beta/", "10.2-beta/")})
+        self._serve(
+            monkeypatch,
+            {
+                "vault.almalinux.org/": _listing(
+                    "8.10-beta/", "9.8-beta/", "9.9-beta/", "10.2-beta/"
+                )
+            },
+        )
         found = netboot.discover_prereleases(_entry("almalinux"))
         assert [p["id"] for p in found] == ["10.2-beta", "9.9-beta", "8.10-beta"]
         alma = netboot.with_builds(_entry("almalinux"), {"10": "10.2", "9": "9.8", "8": "8.10"})
@@ -1812,82 +2298,124 @@ class TestPreReleases:
         urls = dict(netboot.boot_file_urls(alpine, mirror, "edge"))
         assert urls["Initrd"] == f"{mirror}/edge/releases/x86_64/netboot/initramfs-lts"
         assert netboot.for_release(alpine, "edge")["extra_files"][0]["url"] == (
-            "{mirror}/edge/releases/x86_64/netboot/modloop-lts")
+            "{mirror}/edge/releases/x86_64/netboot/modloop-lts"
+        )
         assert f"alpine_repo={mirror}/edge/main " in netboot.boot_args(alpine, mirror, "edge", 3)
         assert "/v3.24/" in dict(netboot.boot_file_urls(alpine, mirror, "3.24"))["Kernel"]
         kali = netboot.discover_prereleases(_entry("kali"))
         assert [(p["id"], p["label"]) for p in kali] == [
-            ("kali-dev", "Kali Linux kali-dev (development) — pre-release")]
+            ("kali-dev", "Kali Linux kali-dev (development) — pre-release")
+        ]
 
     def test_kali_dev_installer_naming_kali_rolling_is_accepted(self, tmp_path):
         archive = tmp_path / "nb.tar.gz"
-        _archive(archive, {"./version.info": b"Debian version:  kali-rolling\n",
-                           "./debian-installer/amd64/linux": b"K",
-                           "./debian-installer/amd64/initrd.gz": b"I"})
+        _archive(
+            archive,
+            {
+                "./version.info": b"Debian version:  kali-rolling\n",
+                "./debian-installer/amd64/linux": b"K",
+                "./debian-installer/amd64/initrd.gz": b"I",
+            },
+        )
         netboot.extract_boot_files(archive, _entry("kali"), tmp_path / "a", "kali-dev")
         assert (tmp_path / "a" / "vmlinuz").read_bytes() == b"K"
 
     def test_leap_release_candidate_from_opensuse_states(self, monkeypatch):
-        states = json.dumps({"Leap": [
-            {"version": "16.1", "state": "RC"}, {"version": "16.0", "state": "Stable"},
-            {"version": "15.5", "state": "EOL"}, {"version": "x y", "state": "Beta"}]})
+        states = json.dumps(
+            {
+                "Leap": [
+                    {"version": "16.1", "state": "RC"},
+                    {"version": "16.0", "state": "Stable"},
+                    {"version": "15.5", "state": "EOL"},
+                    {"version": "x y", "state": "Beta"},
+                ]
+            }
+        )
         self._serve(monkeypatch, {"get.opensuse.org": states.encode()})
         found = netboot.discover_prereleases(_entry("opensuse-leap"))
         assert [(p["id"], p["label"]) for p in found] == [
-            ("16.1", "openSUSE Leap 16.1 RC — pre-release")]
+            ("16.1", "openSUSE Leap 16.1 RC — pre-release")
+        ]
         entry = netboot.with_prereleases(_entry("opensuse-leap"), found)
         assert [r["id"] for r in entry["releases"]] == ["16.1", "16.0", "15.6"]
 
     def test_mint_beta_live_iso_from_testing(self, monkeypatch):
-        self._serve(monkeypatch, {"/linuxmint/testing": _listing(
-            "linuxmint-23-cinnamon-64bit-beta.iso", "linuxmint-23-xfce-64bit-beta.iso",
-            "lmde-7-cinnamon-64bit-beta.iso")})
+        self._serve(
+            monkeypatch,
+            {
+                "/linuxmint/testing": _listing(
+                    "linuxmint-23-cinnamon-64bit-beta.iso",
+                    "linuxmint-23-xfce-64bit-beta.iso",
+                    "lmde-7-cinnamon-64bit-beta.iso",
+                )
+            },
+        )
         e = _entry("linuxmint")
         found = netboot.discover_prereleases(e)
         assert [p["id"] for p in found] == ["23-beta"]
         entry = netboot.with_prereleases(e, found)
         assert entry["live"]["releases"][0]["label"] == "Linux Mint 23 Beta — pre-release"
         assert netboot.resolve_release_iso_url(
-            e, e["live"], "xfce", e["default_mirror"], "23-beta") == (
-            "https://mirrors.kernel.org/linuxmint/testing/linuxmint-23-xfce-64bit-beta.iso")
+            e, e["live"], "xfce", e["default_mirror"], "23-beta"
+        ) == ("https://mirrors.kernel.org/linuxmint/testing/linuxmint-23-xfce-64bit-beta.iso")
 
     def test_ubuntu_release_before_its_day_is_a_pre_release(self, monkeypatch):
-        csv_text = (b"version,codename,series,created,release,eol,eol-server\n"
-                    b"26.04 LTS,Resolute Raccoon,resolute,2025-10-09,2026-04-23,2031-05-29\n"
-                    b"28.04 LTS,Xyz,xyz,2027-10-16,2099-04-22,2099-05-29\n")
-        self._serve(monkeypatch, {"ubuntu.csv": csv_text, "releases.ubuntu.com/": _listing(
-            "24.04/", "26.04/", "28.04/")})
-        entry = netboot.with_discovered(_entry("ubuntu"),
-                                        netboot.discover_releases(_entry("ubuntu")))
+        csv_text = (
+            b"version,codename,series,created,release,eol,eol-server\n"
+            b"26.04 LTS,Resolute Raccoon,resolute,2025-10-09,2026-04-23,2031-05-29\n"
+            b"28.04 LTS,Xyz,xyz,2027-10-16,2099-04-22,2099-05-29\n"
+        )
+        self._serve(
+            monkeypatch,
+            {
+                "ubuntu.csv": csv_text,
+                "releases.ubuntu.com/": _listing("24.04/", "26.04/", "28.04/"),
+            },
+        )
+        entry = netboot.with_discovered(
+            _entry("ubuntu"), netboot.discover_releases(_entry("ubuntu"))
+        )
         rel = {r["id"]: r for r in entry["releases"]}
         assert rel["28.04"]["prerelease"] and rel["28.04"]["label"] == (
-            "Ubuntu 28.04 — pre-release")
+            "Ubuntu 28.04 — pre-release"
+        )
         # The newest LTS is the default only once it is out.
         assert [r["id"] for r in entry["releases"] if r.get("default")] == ["26.04"]
         assert not rel["26.04"].get("prerelease")
 
     def test_ubuntu_beta_files_used_only_when_there_are_no_final_ones(self, monkeypatch):
         ubuntu = _entry("ubuntu")
-        both = _listing("ubuntu-26.10-beta-netboot-amd64.tar.gz",
-                        "ubuntu-26.10-netboot-amd64.tar.gz")
+        both = _listing(
+            "ubuntu-26.10-beta-netboot-amd64.tar.gz", "ubuntu-26.10-netboot-amd64.tar.gz"
+        )
         self._serve(monkeypatch, {"/26.10": both})
         assert netboot.resolve_archive_url(ubuntu, "https://releases.ubuntu.com", "26.10") == (
-            "https://releases.ubuntu.com/26.10/ubuntu-26.10-netboot-amd64.tar.gz")
+            "https://releases.ubuntu.com/26.10/ubuntu-26.10-netboot-amd64.tar.gz"
+        )
         self._serve(monkeypatch, {"/27.04": _listing("ubuntu-27.04-beta-netboot-amd64.tar.gz")})
         assert netboot.resolve_archive_url(ubuntu, "https://releases.ubuntu.com", "27.04") == (
-            "https://releases.ubuntu.com/27.04/ubuntu-27.04-beta-netboot-amd64.tar.gz")
+            "https://releases.ubuntu.com/27.04/ubuntu-27.04-beta-netboot-amd64.tar.gz"
+        )
         # Kubuntu's beta is in releases/27.04/beta/; release/ does not exist yet.
-        self._serve(monkeypatch, {"/27.04/release": None, "/27.04/beta": _listing(
-            "kubuntu-27.04-beta-desktop-amd64.iso")})
+        self._serve(
+            monkeypatch,
+            {
+                "/27.04/release": None,
+                "/27.04/beta": _listing("kubuntu-27.04-beta-desktop-amd64.iso"),
+            },
+        )
         assert netboot.resolve_release_iso_url(
-            ubuntu, ubuntu["live"], "kubuntu", "https://cdimage.ubuntu.com", "27.04") == (
+            ubuntu, ubuntu["live"], "kubuntu", "https://cdimage.ubuntu.com", "27.04"
+        ) == (
             "https://cdimage.ubuntu.com/kubuntu/releases/27.04/beta/"
-            "kubuntu-27.04-beta-desktop-amd64.iso")
+            "kubuntu-27.04-beta-desktop-amd64.iso"
+        )
         # A release with neither still says what is missing where it looked first.
         self._serve(monkeypatch, {"/26.04/release": _listing("x.iso"), "/26.04/beta": None})
         with pytest.raises(netboot.NetbootError, match="26.04/release/"):
             netboot.resolve_release_iso_url(
-                ubuntu, ubuntu["live"], "kubuntu", "https://cdimage.ubuntu.com", "26.04")
+                ubuntu, ubuntu["live"], "kubuntu", "https://cdimage.ubuntu.com", "26.04"
+            )
 
     @pytest.mark.parametrize("distro_id", TestBuiltInDistros.IDS)
     def test_every_pre_release_template_fills(self, distro_id):
@@ -1905,9 +2433,16 @@ class TestPreReleases:
         live = spec.get("live")
         if isinstance(live, dict):
             for f in e["live"]["flavours"]:
-                lv = netboot.live_for_flavour(netboot.live_for_release(
-                    e, e["live"], {"fedora": "45_Beta", "rocky": "10.3-BETA",
-                                   "linuxmint": "23-beta"}[distro_id]), f["id"])
+                lv = netboot.live_for_flavour(
+                    netboot.live_for_release(
+                        e,
+                        e["live"],
+                        {"fedora": "45_Beta", "rocky": "10.3-BETA", "linuxmint": "23-beta"}[
+                            distro_id
+                        ],
+                    ),
+                    f["id"],
+                )
                 fields = netboot._flavour_fields(e["live"], f["id"])
                 netboot.validate_source_url(_fill(lv["folder"], **fields))
                 re.compile(lv["iso_regex"].format(**fields, flavour="f", version="1"))
@@ -1916,8 +2451,9 @@ class TestPreReleases:
 
     def test_lookups_are_kept_for_a_while(self, monkeypatch):
         calls = []
-        monkeypatch.setattr(netboot, "discover_prereleases",
-                            lambda entry: calls.append(entry["id"]) or [])
+        monkeypatch.setattr(
+            netboot, "discover_prereleases", lambda entry: calls.append(entry["id"]) or []
+        )
         monkeypatch.setattr(netboot, "_prerelease_cache", {})
         assert _REAL_CACHED_PRERELEASES(_entry("fedora")) == []
         assert _REAL_CACHED_PRERELEASES(_entry("fedora")) == []
@@ -1944,18 +2480,24 @@ class TestPreReleases:
         assert "forky" not in [r["id"] for r in debian["live"]["releases"]]
         assert "trixie" in [r["id"] for r in debian["releases"]]
         assert "edge" not in [r["id"] for r in self._page(client, "alpine")["releases"]]
-        for distro, release, name in [("debian", "forky", "Debian 14 (forky, testing"),
-                                      ("debian", "sid", "Debian sid"),
-                                      ("fedora", "45_Beta", "Fedora 45_Beta"),
-                                      ("alpine", "edge", "Alpine Linux edge (development)")]:
-            r = client.post("/images/netboot", data={
-                "distro": distro, "release": release, "source": "mirror"})
+        for distro, release, name in [
+            ("debian", "forky", "Debian 14 (forky, testing"),
+            ("debian", "sid", "Debian sid"),
+            ("fedora", "45_Beta", "Fedora 45_Beta"),
+            ("alpine", "edge", "Alpine Linux edge (development)"),
+        ]:
+            r = client.post(
+                "/images/netboot", data={"distro": distro, "release": release, "source": "mirror"}
+            )
             assert f"{name}" in r.text and "is a pre-release. Turn on Offer pre-releases" in r.text
         db = app_db.SessionLocal()
         assert db.execute(select(Image)).first() is None
         db.close()
-        r = client.post("/images/netboot", data={
-            "distro": "fedora", "release": "44", "source": "mirror"}, follow_redirects=False)
+        r = client.post(
+            "/images/netboot",
+            data={"distro": "fedora", "release": "44", "source": "mirror"},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
 
     def test_beta_added_on_its_own_mirror_with_its_name(self, client, tmp_path, monkeypatch):
@@ -1967,9 +2509,15 @@ class TestPreReleases:
         rocky = self._page(client, "rocky")
         assert rocky["releases"][0]["mirror"] == "https://dl.rockylinux.org/stg/rocky"
         # The page sends the box as it stands; the usual mirror is swapped for the beta's.
-        client.post("/images/netboot", data={
-            "distro": "rocky", "release": "10.3-BETA", "source": "mirror",
-            "mirror": "https://dl.rockylinux.org/pub/rocky"})
+        client.post(
+            "/images/netboot",
+            data={
+                "distro": "rocky",
+                "release": "10.3-BETA",
+                "source": "mirror",
+                "mirror": "https://dl.rockylinux.org/pub/rocky",
+            },
+        )
         db = app_db.SessionLocal()
         img = db.execute(select(Image)).scalar_one()
         assert img.mirror == "https://dl.rockylinux.org/stg/rocky"
@@ -1977,10 +2525,15 @@ class TestPreReleases:
         db.close()
 
     def test_custom_entry_pre_release(self, db):
-        entry = netboot.validate_entry({
-            "name": "Thing", "default_mirror": "https://m.example/thing",
-            "kernel_url": "{mirror}/{version}/vmlinuz", "initrd_url": "{mirror}/{version}/initrd",
-            "releases": [{"id": "2"}, {"id": "3-rc1", "prerelease": True}]})
+        entry = netboot.validate_entry(
+            {
+                "name": "Thing",
+                "default_mirror": "https://m.example/thing",
+                "kernel_url": "{mirror}/{version}/vmlinuz",
+                "initrd_url": "{mirror}/{version}/initrd",
+                "releases": [{"id": "2"}, {"id": "3-rc1", "prerelease": True}],
+            }
+        )
         assert entry["releases"][1]["prerelease"] is True
         assert netboot._without(entry, "prerelease")["releases"] == [entry["releases"][0]]
         with pytest.raises(netboot.NetbootError, match="prerelease must be true or false"):
@@ -1988,10 +2541,13 @@ class TestPreReleases:
 
     def test_settings_checkbox_saves(self, client):
         _login(client)
-        assert ('id="netboot_show_prerelease" name="netboot_show_prerelease" checked'
-                in client.get("/settings").text)
+        assert (
+            'id="netboot_show_prerelease" name="netboot_show_prerelease" checked'
+            in client.get("/settings").text
+        )
         client.post("/settings", data={"server_ip": "10.0.0.5"})
         db = app_db.SessionLocal()
         from app.store import get_setting
+
         assert get_setting(db, "netboot_show_prerelease") == "0"
         db.close()

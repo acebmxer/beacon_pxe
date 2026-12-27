@@ -1,4 +1,5 @@
 """Tests for auth helpers and store utilities."""
+
 import pytest
 
 from app.auth import authenticate, hash_password, verify_password, password_error
@@ -58,16 +59,14 @@ class TestHashAndVerify:
 
 class TestAuthenticate:
     def test_valid_credentials(self, db):
-        db.add(User(username="alice", password_hash=hash_password("ValidPass123"),
-                    role="user"))
+        db.add(User(username="alice", password_hash=hash_password("ValidPass123"), role="user"))
         db.commit()
         user = authenticate(db, "alice", "ValidPass123")
         assert user is not None
         assert user.username == "alice"
 
     def test_wrong_password(self, db):
-        db.add(User(username="bob", password_hash=hash_password("RealPass456"),
-                    role="user"))
+        db.add(User(username="bob", password_hash=hash_password("RealPass456"), role="user"))
         db.commit()
         assert authenticate(db, "bob", "WrongPass") is None
 

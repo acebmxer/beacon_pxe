@@ -3,6 +3,7 @@
 Extraction uses bsdtar (libarchive) to read files straight out of the ISO9660
 image — no privileged loop mount, so it works in an unprivileged container.
 """
+
 import gzip
 import logging
 import os
@@ -93,14 +94,16 @@ def _list_7z(path: Path) -> list[str]:
     """List members via 7z, which reads UDF (modern Windows ISOs use it)."""
     out = subprocess.run(
         ["7z", "-slt", "l", str(path)],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     entries = []
     for line in out.stdout.splitlines():
         # 7z -slt prints one "Path = <member>" per file. The first such line is
         # the archive's own path; skip it by ignoring the absolute ISO path.
         if line.startswith("Path = "):
-            member = line[len("Path = "):].strip()
+            member = line[len("Path = ") :].strip()
             if member and member != str(path):
                 entries.append(member)
     return entries
@@ -113,7 +116,9 @@ def _list_iso(path: Path) -> list[str]:
     """
     out = subprocess.run(
         ["bsdtar", "-tf", str(path)],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     entries = [line.strip() for line in out.stdout.splitlines() if line.strip()]
     # A real bootable ISO has dozens+ of entries; a couple means bsdtar only saw
@@ -166,7 +171,8 @@ def _extract_one(iso: Path, member: str, dest: Path) -> None:
             # starting with "-" would otherwise be read as a bsdtar option
             # (--use-compress-program runs a command).
             ["bsdtar", "-xOf", str(iso), "--", member],
-            stdout=fh, check=True,
+            stdout=fh,
+            check=True,
         )
 
 
@@ -175,7 +181,8 @@ def _read_text(iso: Path, member: str, limit: int = 65536) -> str:
     bytes of it, without writing it to disk."""
     out = subprocess.run(
         ["bsdtar", "-xOf", str(iso), "--", member],
-        capture_output=True, check=True,
+        capture_output=True,
+        check=True,
     ).stdout
     return out[:limit].decode("utf-8", "replace")
 
@@ -186,24 +193,23 @@ def _extract_one_7z(iso: Path, member: str, dest: Path) -> None:
     with open(dest, "wb") as fh:
         subprocess.run(
             ["7z", "e", "-so", str(iso), "--", member],
-            stdout=fh, stderr=subprocess.DEVNULL, check=True,
+            stdout=fh,
+            stderr=subprocess.DEVNULL,
+            check=True,
         )
 
 
 def _extract_gunzip(iso: Path, member: str, dest: Path) -> None:
     """Extract a gzip member and write it decompressed (for xen.gz -> xen)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    extract = subprocess.Popen(
-        ["bsdtar", "-xOf", str(iso), "--", member], stdout=subprocess.PIPE)
+    extract = subprocess.Popen(["bsdtar", "-xOf", str(iso), "--", member], stdout=subprocess.PIPE)
     with open(dest, "wb") as fh:
-        gunzip = subprocess.Popen(
-            ["gzip", "-dc"], stdin=extract.stdout, stdout=fh)
+        gunzip = subprocess.Popen(["gzip", "-dc"], stdin=extract.stdout, stdout=fh)
         extract.stdout.close()  # let extract get SIGPIPE if gunzip dies
         gunzip.communicate()
     extract.wait()
     if extract.returncode or gunzip.returncode:
-        raise subprocess.CalledProcessError(
-            extract.returncode or gunzip.returncode, "bsdtar|gzip")
+        raise subprocess.CalledProcessError(extract.returncode or gunzip.returncode, "bsdtar|gzip")
 
 
 def _drop_escaping_links(dest: Path) -> None:
@@ -224,8 +230,9 @@ def _drop_escaping_links(dest: Path) -> None:
             if target != root and not target.startswith(root + os.sep):
                 link = os.readlink(path)
                 os.unlink(path)
-                log.warning("Removed symlink %s -> %s: it points outside the "
-                            "unpacked ISO", path, link)
+                log.warning(
+                    "Removed symlink %s -> %s: it points outside the unpacked ISO", path, link
+                )
 
 
 def _extract_tree(iso: Path, dest: Path) -> None:
@@ -250,7 +257,9 @@ def _extract_tree_7z(iso: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         ["7z", "x", "-y", f"-o{dest}", str(iso)],
-        check=True, capture_output=True, text=True,
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -321,12 +330,13 @@ XCPNG_XEN_ARGS = "dom0_max_vcpus=1-16 dom0_mem=max:8192M console=vga"
 # GRUB modules baked into the standalone UEFI binary: efinet+http to fetch the
 # multiboot files over HTTP, multiboot2 to boot Xen, plus the usual video/part
 # helpers. net_default_server is set by GRUB to whatever it was chainloaded from.
-_GRUB_MODULES = ("multiboot2 http efinet tftp net normal echo linux "
-                 "part_gpt part_msdos gzio all_video test configfile")
+_GRUB_MODULES = (
+    "multiboot2 http efinet tftp net normal echo linux "
+    "part_gpt part_msdos gzio all_video test configfile"
+)
 
 
-def _build_xcpng_grub(img: Image, dest_dir: Path, dom0_args: str,
-                      server_ip: str) -> None:
+def _build_xcpng_grub(img: Image, dest_dir: Path, dom0_args: str, server_ip: str) -> None:
     """Build a self-contained UEFI GRUB that multiboots this XCP-NG image.
 
     iPXE cannot multiboot under UEFI (IMAGE_MULTIBOOT is BIOS-only), so for UEFI
@@ -353,11 +363,19 @@ def _build_xcpng_grub(img: Image, dest_dir: Path, dom0_args: str,
     cfg_path = dest_dir / "grub.cfg"
     cfg_path.write_text(cfg)
     subprocess.run(
-        ["grub-mkstandalone", "-O", "x86_64-efi",
-         "-o", str(dest_dir / "bootx64.efi"),
-         "--modules", _GRUB_MODULES,
-         f"boot/grub/grub.cfg={cfg_path}"],
-        check=True, capture_output=True, text=True,
+        [
+            "grub-mkstandalone",
+            "-O",
+            "x86_64-efi",
+            "-o",
+            str(dest_dir / "bootx64.efi"),
+            "--modules",
+            _GRUB_MODULES,
+            f"boot/grub/grub.cfg={cfg_path}",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -372,12 +390,12 @@ def _xcpng_repo_members(entries: list[str]) -> list[str]:
         top = name.split("/", 1)[0]
         low = top.lower()
         if low in (".treeinfo", "repodata", "packages") or (
-                "/" not in name.rstrip("/") and low.startswith("rpm-gpg-key")):
-            found.setdefault(low, entry[:len(entry) - len(name)] + top)
+            "/" not in name.rstrip("/") and low.startswith("rpm-gpg-key")
+        ):
+            found.setdefault(low, entry[: len(entry) - len(name)] + top)
     if not {".treeinfo", "repodata", "packages"} <= found.keys():
         return []
-    if not any(e.lower().lstrip("./").rstrip("/") == "repodata/repomd.xml"
-               for e in entries):
+    if not any(e.lower().lstrip("./").rstrip("/") == "repodata/repomd.xml" for e in entries):
         return []
     return list(found.values())
 
@@ -387,8 +405,12 @@ def _extract_xcpng_repo(iso: Path, members: list[str], dest: Path) -> None:
     shutil.rmtree(dest, ignore_errors=True)
     dest.mkdir(parents=True, exist_ok=True)
     # "--" ends option parsing: member names come from the ISO.
-    subprocess.run(["bsdtar", "-xf", str(iso), "-C", str(dest), "--", *members],
-                   check=True, capture_output=True, text=True)
+    subprocess.run(
+        ["bsdtar", "-xf", str(iso), "-C", str(dest), "--", *members],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
     _drop_escaping_links(dest)
 
 
@@ -396,9 +418,11 @@ def _xcpng_repo_message(server_ip: str, image_id: int) -> str:
     """What the Images page says about a full ISO: the source to pick and the
     address to enter in the installer (neither can be pre-filled)."""
     url = f"http://{server_ip or '<Beacon server IP>'}/{EXTRACT_SUBDIR}/{image_id}/{XCPNG_REPO_SUBDIR}"
-    return ("Extracted Xen multiboot + built UEFI GRUB chainloader; installs from the "
-            "packages in this ISO. In the installer choose HTTP or FTP (not Local "
-            f"media, which is pre-selected), then enter {url}")
+    return (
+        "Extracted Xen multiboot + built UEFI GRUB chainloader; installs from the "
+        "packages in this ISO. In the installer choose HTTP or FTP (not Local "
+        f"media, which is pre-selected), then enter {url}"
+    )
 
 
 def _process_xcpng(db, img: Image, iso: Path, entries: list[str]) -> None:
@@ -412,8 +436,7 @@ def _process_xcpng(db, img: Image, iso: Path, entries: list[str]) -> None:
     # Arguments the user edited are kept across Reprocess; the two defaults are
     # not edits, so an image made before full ISOs had a repo moves to the new one.
     default_args = XCPNG_DOM0_ARGS_REPO if repo_members else XCPNG_DOM0_ARGS
-    edited = img.boot_args and img.boot_args not in (XCPNG_DOM0_ARGS,
-                                                     XCPNG_DOM0_ARGS_REPO)
+    edited = img.boot_args and img.boot_args not in (XCPNG_DOM0_ARGS, XCPNG_DOM0_ARGS_REPO)
     dom0_args = img.boot_args if edited else default_args
     server_ip = all_settings(db).get("server_ip", "")
     # Clean slate so a reprocess never leaves stale files behind.
@@ -440,8 +463,11 @@ def _process_xcpng(db, img: Image, iso: Path, entries: list[str]) -> None:
     img.initrd_path = f"{EXTRACT_SUBDIR}/{img.id}/vmlinuz"
     img.boot_args = dom0_args
     img.status = "ready"
-    img.message = (_xcpng_repo_message(server_ip, img.id) if repo_members
-                   else "Extracted Xen multiboot + built UEFI GRUB chainloader")
+    img.message = (
+        _xcpng_repo_message(server_ip, img.id)
+        if repo_members
+        else "Extracted Xen multiboot + built UEFI GRUB chainloader"
+    )
     db.commit()
 
 
@@ -487,10 +513,7 @@ _WINPE_DIAGNOSTIC = False
 
 # winpeshl runs the listed app(s) in order, replacing Setup's default
 # auto-launch. We point it at our own beacon-setup.cmd.
-_WINPESHL_INI = (
-    "[LaunchApps]\r\n"
-    "%SYSTEMDRIVE%\\Windows\\System32\\beacon-setup.cmd\r\n"
-)
+_WINPESHL_INI = "[LaunchApps]\r\n%SYSTEMDRIVE%\\Windows\\System32\\beacon-setup.cmd\r\n"
 
 # Where beacon-setup.cmd stages a local copy of the drop-in drivers (the WinPE
 # RAM disk is X:), and where the answer file lands inside boot.wim / at runtime.
@@ -505,6 +528,7 @@ _UNATTEND_WIM_DEST = "/Windows/System32/beacon-unattend.xml"
 # at boot.
 _NIC_WIM_DIR = "/BeaconNic"
 _NIC_WINPE_DIR = r"X:\BeaconNic"
+
 
 # Answer file handed to `setup.exe /unattend` so Setup injects the drop-in drivers
 # during its windowsPE pass. DriverPaths is PnP-matched: Setup installs — and
@@ -537,8 +561,8 @@ def _unattend_xml() -> str:
     paths = [_LOCAL_DRIVERS]
     entries = "".join(
         f'        <PathAndCredentials wcm:action="add" wcm:keyValue="{i}">\r\n'
-        f'          <Path>{p}</Path>\r\n'
-        '        </PathAndCredentials>\r\n'
+        f"          <Path>{p}</Path>\r\n"
+        "        </PathAndCredentials>\r\n"
         for i, p in enumerate(paths, start=1)
     )
     # The UserData/ProductKey block is required, not optional: with an answer
@@ -557,23 +581,23 @@ def _unattend_xml() -> str:
         '               publicKeyToken="31bf3856ad364e35" language="neutral"\r\n'
         '               versionScope="nonSxS"\r\n'
         '               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">\r\n'
-        '      <UserData>\r\n'
-        '        <ProductKey>\r\n'
-        '          <Key></Key>\r\n'
-        '        </ProductKey>\r\n'
-        '      </UserData>\r\n'
-        '    </component>\r\n'
+        "      <UserData>\r\n"
+        "        <ProductKey>\r\n"
+        "          <Key></Key>\r\n"
+        "        </ProductKey>\r\n"
+        "      </UserData>\r\n"
+        "    </component>\r\n"
         '    <component name="Microsoft-Windows-PnpCustomizationsWinPE"\r\n'
         '               processorArchitecture="amd64"\r\n'
         '               publicKeyToken="31bf3856ad364e35" language="neutral"\r\n'
         '               versionScope="nonSxS"\r\n'
         '               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">\r\n'
-        '      <DriverPaths>\r\n'
-        f'{entries}'
-        '      </DriverPaths>\r\n'
-        '    </component>\r\n'
-        '  </settings>\r\n'
-        '</unattend>\r\n'
+        "      <DriverPaths>\r\n"
+        f"{entries}"
+        "      </DriverPaths>\r\n"
+        "    </component>\r\n"
+        "  </settings>\r\n"
+        "</unattend>\r\n"
     )
 
 
@@ -822,7 +846,10 @@ def _patch_boot_wim(wim: Path, server_ip: str, image_id: int) -> None:
             commands += f"add '{nic_dir}' '{_NIC_WIM_DIR}'\n"
         subprocess.run(
             ["wimupdate", str(wim), str(_WIM_SETUP_INDEX)],
-            input=commands, check=True, capture_output=True, text=True,
+            input=commands,
+            check=True,
+            capture_output=True,
+            text=True,
         )
 
 
@@ -914,14 +941,18 @@ def _process_reactos(db, img: Image, iso: Path, entries: list[str]) -> None:
     img.boot_args = ""
     img.status = "ready"
     if from_ram:
-        img.message = ("ReactOS-family ISO, booted whole over HTTP; it loads "
-                       "itself into the client's memory, so the client needs "
-                       "more RAM than the ISO's size")
+        img.message = (
+            "ReactOS-family ISO, booted whole over HTTP; it loads "
+            "itself into the client's memory, so the client needs "
+            "more RAM than the ISO's size"
+        )
     elif from_ram is False:
-        img.message = ("ReactOS-family ISO, booted whole over HTTP. Its default "
-                       "boot entry runs from the CD, which a network-booted "
-                       "client loses once the system starts, so it may stop "
-                       "there")
+        img.message = (
+            "ReactOS-family ISO, booted whole over HTTP. Its default "
+            "boot entry runs from the CD, which a network-booted "
+            "client loses once the system starts, so it may stop "
+            "there"
+        )
     else:
         img.message = "ReactOS-family ISO, booted whole over HTTP"
     db.commit()
@@ -959,7 +990,7 @@ def _netboot_plan(
     joined = " ".join(e.lower() for e in entries)
     if "casper/" in joined:  # Ubuntu / casper live
         return True, [], f"boot=casper netboot=nfs nfsroot={nfsroot} ip=dhcp"
-    if "live/" in joined:    # Debian live
+    if "live/" in joined:  # Debian live
         return True, [], f"boot=live netboot=nfs nfsroot={nfsroot} ip=dhcp"
     if "images/pxeboot/" in joined:  # Fedora/RHEL family
         # A full DVD carries the packages (repodata/), so it is its own repo. A
@@ -973,8 +1004,11 @@ def _netboot_plan(
     # whole-ISO copy needed.
     squashfs = _match(entries, [r"liveos/squashfs.img"])
     if squashfs:
-        return False, [(squashfs, "squashfs.img")], (
-            f"root=live:{base}/squashfs.img rd.live.image ip=dhcp")
+        return (
+            False,
+            [(squashfs, "squashfs.img")],
+            (f"root=live:{base}/squashfs.img rd.live.image ip=dhcp"),
+        )
     # Archiso (Arch / EndeavourOS / CachyOS): the airootfs squashfs lives under
     # arch/<arch>/. archiso's initramfs fetches it (and verifies the .sha512)
     # from archiso_http_srv, keeping the same arch/<arch>/ layout, so extract
@@ -998,9 +1032,14 @@ def _netboot_plan(
         sha = _match(entries, [r"arch/[^/]+/airootfs.sha512"])
         if sha:
             files.append((sha, sha.lstrip("./")))
-        return False, files, (
-            f"archiso_http_srv={base}/ archisobasedir={basedir} "
-            "BOOTIF=01-${net0/mac:hexhyp} ip=dhcp")
+        return (
+            False,
+            files,
+            (
+                f"archiso_http_srv={base}/ archisobasedir={basedir} "
+                "BOOTIF=01-${net0/mac:hexhyp} ip=dhcp"
+            ),
+        )
     return False, [], "ip=dhcp"
 
 
@@ -1043,17 +1082,18 @@ def _process_netboot(db, img: Image) -> None:
     values = {}
     try:
         if img.variant != "live" and entry.get("kernel_url"):
-            img.size_bytes = netboot.fetch_boot_files(entry, img.mirror, img.release,
-                                                      dest_dir)
+            img.size_bytes = netboot.fetch_boot_files(entry, img.mirror, img.release, dest_dir)
         else:
             if img.source_url and not archive.exists():
                 netboot.download(
-                    img.source_url, archive,
-                    netboot.LIVE_ISO_MAX_BYTES if img.variant == "live"
-                    else netboot.ARCHIVE_MAX_BYTES)
+                    img.source_url,
+                    archive,
+                    netboot.LIVE_ISO_MAX_BYTES
+                    if img.variant == "live"
+                    else netboot.ARCHIVE_MAX_BYTES,
+                )
             if not archive.exists():
-                raise netboot.NetbootError(
-                    "The uploaded archive is gone; add the image again.")
+                raise netboot.NetbootError("The uploaded archive is gone; add the image again.")
             netboot.check_stop()
             if img.variant == "live":
                 _extract_live_files(archive, live, dest_dir)
@@ -1063,12 +1103,16 @@ def _process_netboot(db, img: Image) -> None:
                         _extract_tree(archive, config.NFS_DIR / str(img.id))
                     except subprocess.CalledProcessError as e:
                         raise netboot.NetbootError(
-                            f"Live filesystem extraction failed: {e.stderr or e}")
+                            f"Live filesystem extraction failed: {e.stderr or e}"
+                        )
                 # Everything needed is extracted; the ISO is only kept by ISO images.
                 archive.unlink(missing_ok=True)
             else:
-                values = netboot.archive_values(entry, img.mirror, netboot.extract_boot_files(
-                    archive, entry, dest_dir, img.release))
+                values = netboot.archive_values(
+                    entry,
+                    img.mirror,
+                    netboot.extract_boot_files(archive, entry, dest_dir, img.release),
+                )
     except netboot.NetbootError as e:
         img.status = "error"
         img.message = str(e)
@@ -1084,18 +1128,21 @@ def _process_netboot(db, img: Image) -> None:
         img.boot_args = netboot.live_boot_args(live, img.id)
         if live.get("root") == "nfs":
             img.size_bytes = _tree_size(config.NFS_DIR / str(img.id))
-            img.message = (f"{entry['name']} live desktop ({img.release}); unpacked ISO "
-                           "served over NFS")
+            img.message = (
+                f"{entry['name']} live desktop ({img.release}); unpacked ISO served over NFS"
+            )
         else:
-            img.size_bytes = (dest_dir / live.get("root_dest", "filesystem.squashfs")
-                              ).stat().st_size
-            img.message = f"{entry['name']} live desktop ({img.release}); root filesystem served over HTTP"
+            img.size_bytes = (
+                (dest_dir / live.get("root_dest", "filesystem.squashfs")).stat().st_size
+            )
+            img.message = (
+                f"{entry['name']} live desktop ({img.release}); root filesystem served over HTTP"
+            )
     else:
         img.boot_args = netboot.boot_args(entry, img.mirror, img.release, img.id, values)
         if not entry.get("kernel_url"):
             img.size_bytes = archive.stat().st_size
-        img.message = (f"{entry['name']} {img.release} installer; packages come "
-                       f"from {img.mirror}")
+        img.message = f"{entry['name']} {img.release} installer; packages come from {img.mirror}"
     img.status = "ready"
     db.commit()
 
@@ -1121,8 +1168,10 @@ def _finish_xcpng_netboot(db, img: Image, entry: dict, dest_dir: Path) -> None:
     img.initrd_path = f"{EXTRACT_SUBDIR}/{img.id}/vmlinuz"
     img.boot_args = dom0_args
     img.status = "ready"
-    img.message = (f"{entry['name']} {img.release} installer; Xen multiboot via UEFI GRUB "
-                   f"chainloader; packages come from {img.mirror}")
+    img.message = (
+        f"{entry['name']} {img.release} installer; Xen multiboot via UEFI GRUB "
+        f"chainloader; packages come from {img.mirror}"
+    )
     db.commit()
 
 
@@ -1155,17 +1204,16 @@ def _extract_live_files(iso: Path, live: dict, dest_dir: Path) -> None:
                 rx = re.compile(re.escape(option) + r"(-.+)?", re.IGNORECASE)
                 candidates += sorted(
                     (e for e in entries if rx.fullmatch(e.lstrip("./"))),
-                    key=lambda e, o=option: e.lstrip("./") != o)
+                    key=lambda e, o=option: e.lstrip("./") != o,
+                )
             if not candidates:
-                raise netboot.NetbootError(
-                    f"The live ISO does not contain {' or '.join(options)}.")
+                raise netboot.NetbootError(f"The live ISO does not contain {' or '.join(options)}.")
             for found in candidates:
                 _extract_one(iso, found, dest_dir / name)
                 if (dest_dir / name).stat().st_size:
                     break
             else:
-                raise netboot.NetbootError(
-                    f"{member} is empty in the live ISO.")
+                raise netboot.NetbootError(f"{member} is empty in the live ISO.")
         # Files the live system checks beside its root (archiso's .sha512).
         listed = {e.lstrip("./"): e for e in entries}
         for extra in live.get("extra_members", []):
@@ -1242,9 +1290,11 @@ def process_image(image_id: int) -> None:
         initrd = _match(entries, INITRD_PATTERNS)
         if not kernel or not initrd:
             img.status = "error"
-            img.message = ("No Linux kernel and initrd found in this ISO, and it "
-                           "is not a Windows, XCP-NG or ReactOS-family ISO, so "
-                           "Beacon cannot boot it.")
+            img.message = (
+                "No Linux kernel and initrd found in this ISO, and it "
+                "is not a Windows, XCP-NG or ReactOS-family ISO, so "
+                "Beacon cannot boot it."
+            )
             db.commit()
             return
         # Keep the initrd on the same kernel flavour (multi-kernel Arch ISOs).
@@ -1260,8 +1310,7 @@ def process_image(image_id: int) -> None:
             db.commit()
             return
 
-        needs_nfs, http_files, guessed_args = _netboot_plan(
-            entries, img.filename, img.id)
+        needs_nfs, http_files, guessed_args = _netboot_plan(entries, img.filename, img.id)
 
         netboot.check_stop()
         if needs_nfs:
@@ -1271,8 +1320,7 @@ def process_image(image_id: int) -> None:
                 _extract_tree(iso, config.NFS_DIR / str(img.id))
             except subprocess.CalledProcessError as e:
                 img.status = "error"
-                what = ("Installer repo" if "inst." in guessed_args
-                        else "Live filesystem")
+                what = "Installer repo" if "inst." in guessed_args else "Live filesystem"
                 img.message = f"{what} extraction failed: {e.stderr or e}"
                 db.commit()
                 return
@@ -1312,8 +1360,7 @@ def process_image(image_id: int) -> None:
         log.exception("Processing image %s failed", image_id)
         db.rollback()
         # Read the row afresh: a second Delete may have removed it meanwhile.
-        img = None if stop.is_set() else db.get(Image, image_id,
-                                                 populate_existing=True)
+        img = None if stop.is_set() else db.get(Image, image_id, populate_existing=True)
         if img is not None:
             img.status = "error"
             img.message = f"Processing failed: {exc}"
@@ -1345,8 +1392,7 @@ def _finish_delete(db, image_id: int, filename: str | None) -> None:
             # Already removed by a second Delete: clear what the run wrote
             # since. No image has this id now, so these folders were its own.
             _clean_derived_data(image_id)
-            if filename and not db.query(Image).filter(
-                    Image.filename == filename).first():
+            if filename and not db.query(Image).filter(Image.filename == filename).first():
                 iso_path(filename).unlink(missing_ok=True)
     except Exception:
         log.exception("Removing deleted image %s failed", image_id)
@@ -1428,18 +1474,19 @@ def _missing_message(db, img: Image, missing: list[Path]) -> str:
     if img.source == "netboot":
         entry = netboot.catalog_entry(img.catalog_id, db) or {}
         if img.variant == "live":
-            return (f"Boot files are missing ({shown}). Reprocess downloads "
-                    "the live ISO again and rebuilds them.")
+            return (
+                f"Boot files are missing ({shown}). Reprocess downloads "
+                "the live ISO again and rebuilds them."
+            )
         if entry.get("kernel_url"):
-            return (f"Boot files are missing ({shown}). Reprocess downloads "
-                    "them again.")
-        return (f"Boot files are missing ({shown}). Reprocess rebuilds them "
-                "from the saved archive.")
+            return f"Boot files are missing ({shown}). Reprocess downloads them again."
+        return f"Boot files are missing ({shown}). Reprocess rebuilds them from the saved archive."
     if not iso_path(img.filename).exists():
-        return (f"Boot files are missing ({shown}) and so is the ISO "
-                f"{img.filename} — upload the ISO again to restore this image.")
-    return (f"Boot files are missing ({shown}). The ISO is still here, so "
-            "Reprocess rebuilds them.")
+        return (
+            f"Boot files are missing ({shown}) and so is the ISO "
+            f"{img.filename} — upload the ISO again to restore this image."
+        )
+    return f"Boot files are missing ({shown}). The ISO is still here, so Reprocess rebuilds them."
 
 
 def reconcile_statuses(db) -> int:
@@ -1463,16 +1510,17 @@ def reconcile_statuses(db) -> int:
         if img.status == DELETING:
             _remove_files(img)
             db.delete(img)
-            log.info("Removed image %s (id=%s), deleted before the restart",
-                     img.name, img.id)
+            log.info("Removed image %s (id=%s), deleted before the restart", img.name, img.id)
             removed += 1
             continue
         # No background task survives a restart, so a row still queued or
         # in-flight was interrupted and will never finish on its own.
         if img.status in IN_FLIGHT:
             img.status = NEEDS_REPROCESS
-            img.message = ("Extraction was interrupted by a restart and never "
-                           "finished. Reprocess to run it again.")
+            img.message = (
+                "Extraction was interrupted by a restart and never "
+                "finished. Reprocess to run it again."
+            )
             changed += 1
             continue
         if img.status != "ready":
@@ -1482,16 +1530,23 @@ def reconcile_statuses(db) -> int:
             continue
         img.status = NEEDS_REPROCESS
         img.message = _missing_message(db, img, missing)
-        log.warning("Image %s (id=%s) is missing %s; marked %s",
-                    img.name, img.id, ", ".join(str(p) for p in missing),
-                    NEEDS_REPROCESS)
+        log.warning(
+            "Image %s (id=%s) is missing %s; marked %s",
+            img.name,
+            img.id,
+            ", ".join(str(p) for p in missing),
+            NEEDS_REPROCESS,
+        )
         changed += 1
 
     if changed or removed:
         db.commit()
     if changed:
-        log.warning("%d image(s) need reprocessing; they are held out of the "
-                    "boot menu until their files are rebuilt", changed)
+        log.warning(
+            "%d image(s) need reprocessing; they are held out of the "
+            "boot menu until their files are rebuilt",
+            changed,
+        )
     return changed + removed
 
 
@@ -1537,14 +1592,12 @@ def rebuild_xcpng_grub_all(db) -> None:
     it is cheap to call whenever settings are saved.
     """
     server_ip = all_settings(db).get("server_ip", "")
-    for img in db.query(Image).filter(
-            Image.os_family == "xcpng", Image.status == "ready").all():
+    for img in db.query(Image).filter(Image.os_family == "xcpng", Image.status == "ready").all():
         dest_dir = config.BOOTROOT_DIR / EXTRACT_SUBDIR / str(img.id)
         if not (dest_dir / "xen").exists():
             continue  # extracted files gone; a full reprocess is needed instead
         try:
-            _build_xcpng_grub(img, dest_dir, img.boot_args or XCPNG_DOM0_ARGS,
-                              server_ip)
+            _build_xcpng_grub(img, dest_dir, img.boot_args or XCPNG_DOM0_ARGS, server_ip)
         except subprocess.CalledProcessError as e:
             log.warning("Rebuilding XCP-NG GRUB for %s failed: %s", img.name, e)
             continue
@@ -1565,8 +1618,7 @@ def rebuild_windows_setup_all(db) -> int:
     """
     server_ip = all_settings(db).get("server_ip", "")
     patched = 0
-    for img in db.query(Image).filter(
-            Image.os_family == "windows", Image.status == "ready").all():
+    for img in db.query(Image).filter(Image.os_family == "windows", Image.status == "ready").all():
         wim = config.BOOTROOT_DIR / EXTRACT_SUBDIR / str(img.id) / "boot.wim"
         if not wim.exists():
             continue  # extracted files gone; a full reprocess is needed instead
@@ -1574,6 +1626,5 @@ def rebuild_windows_setup_all(db) -> int:
             _patch_boot_wim(wim, server_ip, img.id)
             patched += 1
         except subprocess.CalledProcessError as e:
-            log.warning("Re-patching Windows setup for %s failed: %s",
-                        img.name, e.stderr or e)
+            log.warning("Re-patching Windows setup for %s failed: %s", img.name, e.stderr or e)
     return patched

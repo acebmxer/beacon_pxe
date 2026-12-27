@@ -1,4 +1,5 @@
 """First-start bootstrap: seed settings and create the default admin account."""
+
 import logging
 import os
 import secrets
@@ -83,8 +84,14 @@ def _drop_stale_initial_password(db) -> None:
     except OSError:
         log.exception("Could not read %s", path)
         return
-    saved = next((line.split(":", 1)[1].strip() for line in text.splitlines()
-                  if line.startswith("password:")), "")
+    saved = next(
+        (
+            line.split(":", 1)[1].strip()
+            for line in text.splitlines()
+            if line.startswith("password:")
+        ),
+        "",
+    )
     user = db.execute(select(User).where(User.username == config.ADMIN_USER)).scalar()
     if user is None or not saved or not verify_password(saved, user.password_hash):
         clear_initial_password(config.ADMIN_USER)
@@ -100,18 +107,26 @@ def _create_first_admin(db) -> None:
         # Saved before the account exists: if it can't be saved, no account is
         # made, so the next start tries again instead of locking everyone out.
         if not _save_initial_password(config.ADMIN_USER, password):
-            log.error("No admin account was created: the generated password could "
-                      "not be saved to %s. Fix the data folder or set ADMIN_PASSWORD "
-                      "in .env, then restart.", initial_password_path())
+            log.error(
+                "No admin account was created: the generated password could "
+                "not be saved to %s. Fix the data folder or set ADMIN_PASSWORD "
+                "in .env, then restart.",
+                initial_password_path(),
+            )
             return
-        where = (f"saved in {initial_password_path()}, readable by root only; "
-                 f"show it with: docker compose exec web cat {initial_password_path()}")
-    db.add(User(username=config.ADMIN_USER, password_hash=hash_password(password),
-                role="admin"))
+        where = (
+            f"saved in {initial_password_path()}, readable by root only; "
+            f"show it with: docker compose exec web cat {initial_password_path()}"
+        )
+    db.add(User(username=config.ADMIN_USER, password_hash=hash_password(password), role="admin"))
     db.commit()
-    log.warning("\n%s\n Beacon — initial admin account created\n"
-                "   username: %s\n   password: %s\n%s",
-                banner, config.ADMIN_USER, where, banner)
+    log.warning(
+        "\n%s\n Beacon — initial admin account created\n   username: %s\n   password: %s\n%s",
+        banner,
+        config.ADMIN_USER,
+        where,
+        banner,
+    )
 
 
 def run():

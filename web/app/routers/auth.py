@@ -1,4 +1,5 @@
 """Login / logout, with optional TOTP second factor."""
+
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -45,15 +46,18 @@ def login_submit(
     if wait:
         # Refuse without checking the password, so a lockout can't be probed.
         mins = (wait + 59) // 60
-        return render(request, db, "login.html",
-                      error=f"Too many failed attempts. Try again in {mins} "
-                            f"minute{'s' if mins != 1 else ''}.")
+        return render(
+            request,
+            db,
+            "login.html",
+            error=f"Too many failed attempts. Try again in {mins} "
+            f"minute{'s' if mins != 1 else ''}.",
+        )
 
     user = authenticate(db, username, password)
     if user is None:
         ratelimit.record_failure(key, db)
-        return render(request, db, "login.html",
-                      error="Invalid username or password.")
+        return render(request, db, "login.html", error="Invalid username or password.")
     ratelimit.reset(key, db)
 
     # If the user has TOTP enabled, hold the authentication in "pending" state
@@ -98,15 +102,24 @@ def totp_submit(
     if wait:
         # Refuse without checking the code, so a lockout can't be probed.
         mins = (wait + 59) // 60
-        return render(request, db, "login_totp.html",
-                      error=f"Too many failed attempts. Try again in {mins} "
-                            f"minute{'s' if mins != 1 else ''}.",
-                      hide_chrome=True)
+        return render(
+            request,
+            db,
+            "login_totp.html",
+            error=f"Too many failed attempts. Try again in {mins} "
+            f"minute{'s' if mins != 1 else ''}.",
+            hide_chrome=True,
+        )
 
     if not totp_svc.verify(user.totp_secret or "", code):
         ratelimit.record_failure(key, db)
-        return render(request, db, "login_totp.html",
-                      error="Invalid code. Please try again.", hide_chrome=True)
+        return render(
+            request,
+            db,
+            "login_totp.html",
+            error="Invalid code. Please try again.",
+            hide_chrome=True,
+        )
     ratelimit.reset(key, db)
 
     # Second factor confirmed — promote to a full session.
@@ -123,4 +136,3 @@ def logout(request: Request):
     # top-level GETs. The nav "Sign out" control posts this form.
     request.session.clear()
     return RedirectResponse("/login", status_code=303)
-

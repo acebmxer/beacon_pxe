@@ -1,4 +1,5 @@
 """Password hashing and authentication helpers."""
+
 import bcrypt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -54,9 +55,7 @@ def password_error(password: str) -> str | None:
 
 
 def get_user_by_name(db: Session, username: str) -> User | None:
-    return db.execute(
-        select(User).where(User.username == username)
-    ).scalar_one_or_none()
+    return db.execute(select(User).where(User.username == username)).scalar_one_or_none()
 
 
 def authenticate(db: Session, username: str, password: str) -> User | None:

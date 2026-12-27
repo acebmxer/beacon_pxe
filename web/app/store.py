@@ -1,4 +1,5 @@
 """Helpers for the Setting key/value table."""
+
 from sqlalchemy.orm import Session
 
 from .models import Setting

@@ -16,7 +16,8 @@ the state of the repository; leave the rest unticked with a note saying why.
       plumbing: CI config, templates, editor settings)
 - [ ] README and `docs/` updated alongside the code
 - [ ] A test covers the fix (bug fixes)
-- [ ] `ruff check .` and `python -m pytest -ra` pass in `web/`
+- [ ] `ruff check .`, `ruff format --check .` and `python -m pytest -ra` pass in
+      `web/`
 
 ## Testing
 

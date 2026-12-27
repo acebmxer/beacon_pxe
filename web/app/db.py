@@ -1,4 +1,5 @@
 """SQLAlchemy engine/session setup (SQLite)."""
+
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
@@ -29,6 +30,7 @@ def get_db():
 def init_db():
     """Create tables. Imported models register themselves on Base.metadata."""
     from . import models  # noqa: F401
+
     Base.metadata.create_all(bind=engine)
     _migrate()
 
@@ -43,14 +45,15 @@ def _migrate():
     with engine.begin() as conn:
         user_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
         if "session_epoch" not in user_cols:
-            conn.execute(text(
-                "ALTER TABLE users ADD COLUMN session_epoch "
-                "INTEGER NOT NULL DEFAULT 0"))
+            conn.execute(
+                text("ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0")
+            )
         if "totp_secret" not in user_cols:
             conn.execute(text("ALTER TABLE users ADD COLUMN totp_secret TEXT"))
         if "totp_enabled" not in user_cols:
-            conn.execute(text(
-                "ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0"))
+            conn.execute(
+                text("ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0")
+            )
         if "api_token" not in user_cols:
             conn.execute(text("ALTER TABLE users ADD COLUMN api_token TEXT"))
 
@@ -58,10 +61,12 @@ def _migrate():
         if "display_order" not in img_cols:
             conn.execute(text("ALTER TABLE images ADD COLUMN display_order INTEGER"))
         if "is_default" not in img_cols:
-            conn.execute(text(
-                "ALTER TABLE images ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0"))
+            conn.execute(
+                text("ALTER TABLE images ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+            )
         for col in ("source", "variant", "catalog_id", "release", "mirror", "source_url"):
             if col not in img_cols:
                 default = {"source": "'iso'", "variant": "'installer'"}.get(col, "''")
-                conn.execute(text(
-                    f"ALTER TABLE images ADD COLUMN {col} TEXT NOT NULL DEFAULT {default}"))
+                conn.execute(
+                    text(f"ALTER TABLE images ADD COLUMN {col} TEXT NOT NULL DEFAULT {default}")
+                )

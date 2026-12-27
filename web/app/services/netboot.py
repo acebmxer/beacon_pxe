@@ -8,6 +8,7 @@ client's installer pulls everything else from the mirror.
 Admins can add their own entries in the same format (custom entries, stored in
 the database); see the custom entries section below.
 """
+
 import copy
 import csv
 import datetime
@@ -94,8 +95,7 @@ def load_catalog() -> list[dict]:
 
 def has_installer(entry: dict) -> bool:
     """True if the entry names installer boot files (some distros are live only)."""
-    return bool(entry.get("archive_url") or entry.get("archive_listing")
-                or entry.get("kernel_url"))
+    return bool(entry.get("archive_url") or entry.get("archive_listing") or entry.get("kernel_url"))
 
 
 def for_release(entry: dict, release: str) -> dict:
@@ -145,8 +145,11 @@ def live_for_release(entry: dict, live: dict, release: str) -> dict:
     spec = (entry.get("prerelease") or {}).get("live")
     if not isinstance(spec, dict):
         return live
-    over = _prerelease_overrides(entry, release, {
-        "overrides": spec, "default_mirror": entry["prerelease"].get("default_mirror")})
+    over = _prerelease_overrides(
+        entry,
+        release,
+        {"overrides": spec, "default_mirror": entry["prerelease"].get("default_mirror")},
+    )
     return dict(live, **over) if over else live
 
 
@@ -183,7 +186,8 @@ def resolve_release(entry: dict, text: str) -> str:
     text = text.strip()
     low = re.sub(r"^" + re.escape(entry.get("name", "").lower()) + r"\s+", "", text.lower())
     match = _match_release(entry.get("releases", []), low) or _match_release(
-        entry.get("releases", []), text)
+        entry.get("releases", []), text
+    )
     return match["id"] if match else text
 
 
@@ -212,22 +216,28 @@ def lookup_suites(entry: dict, mirror: str, timeout: int = 30) -> list[dict]:
         info = _suite_info(lookup["release_url"].format(mirror=mirror, suite=suite), timeout)
         major = re.match(r"[0-9]+", info.get("Version", ""))
         if major and "Codename" in info:
-            found.append({"number": major.group(0), "codename": info["Codename"],
-                          "testing": False})
+            found.append({"number": major.group(0), "codename": info["Codename"], "testing": False})
     if found and lookup.get("testing"):
-        info = _suite_info(lookup["release_url"].format(mirror=mirror, suite=lookup["testing"]),
-                           timeout)
+        info = _suite_info(
+            lookup["release_url"].format(mirror=mirror, suite=lookup["testing"]), timeout
+        )
         if "Codename" in info:
-            found.append({"number": str(max(int(f["number"]) for f in found) + 1),
-                          "codename": info["Codename"], "testing": True})
+            found.append(
+                {
+                    "number": str(max(int(f["number"]) for f in found) + 1),
+                    "codename": info["Codename"],
+                    "testing": True,
+                }
+            )
     return found
 
 
 def lookup_release(entry: dict, mirror: str, text: str) -> dict | None:
     """The mirror's release a typed number or name means ("15", "Debian 15",
     "duke"), or None if the mirror has no such release."""
-    wanted = re.sub(r"^" + re.escape(entry.get("name", "").lower()) + r"\s+", "",
-                    text.strip().lower())
+    wanted = re.sub(
+        r"^" + re.escape(entry.get("name", "").lower()) + r"\s+", "", text.strip().lower()
+    )
     for r in lookup_suites(entry, mirror):
         if wanted in (r["number"], r["codename"].lower()):
             return r
@@ -236,8 +246,10 @@ def lookup_release(entry: dict, mirror: str, text: str) -> dict | None:
 
 def lookup_codename(entry: dict, mirror: str, text: str) -> str | None:
     """The release name for a version number the catalog does not list."""
-    if not re.fullmatch(r"[0-9]{1,3}", re.sub(
-            r"^" + re.escape(entry.get("name", "").lower()) + r"\s+", "", text.strip().lower())):
+    if not re.fullmatch(
+        r"[0-9]{1,3}",
+        re.sub(r"^" + re.escape(entry.get("name", "").lower()) + r"\s+", "", text.strip().lower()),
+    ):
         return None
     found = lookup_release(entry, mirror, text)
     return found["codename"] if found else None
@@ -249,9 +261,11 @@ def live_release_from_mirror(entry: dict, live: dict, text: str) -> dict:
     ISO folders; the testing release uses the weekly build folder."""
     found = lookup_release(entry, entry["default_mirror"], text)
     if not found:
-        raise NetbootError(f"No Debian release '{text.strip()}' was found. Type its "
-                           "number or codename, or choose 'Download from a URL' to "
-                           "use any ISO.")
+        raise NetbootError(
+            f"No Debian release '{text.strip()}' was found. Type its "
+            "number or codename, or choose 'Download from a URL' to "
+            "use any ISO."
+        )
     return _live_release_for(entry, live, found)
 
 
@@ -259,19 +273,23 @@ def _release_label(entry: dict, found: dict) -> str:
     if found["codename"] == found["number"]:
         return f"{entry['name']} {found['number']}"
     if found["testing"]:
-        return (f"{entry['name']} {found['number']} "
-                f"({found['codename']}, testing \u2014 pre-release)")
+        return (
+            f"{entry['name']} {found['number']} ({found['codename']}, testing \u2014 pre-release)"
+        )
     return f"{entry['name']} {found['number']} ({found['codename']})"
 
 
 def _live_release_for(entry: dict, live: dict, found: dict) -> dict:
     """A live release for one the mirror carries but the catalog does not list."""
-    rel = {"id": found["codename"], "name": f"{entry['name']} {found['number']}",
-           "number": found["number"], "label": _release_label(entry, found)}
+    rel = {
+        "id": found["codename"],
+        "name": f"{entry['name']} {found['number']}",
+        "number": found["number"],
+        "label": _release_label(entry, found),
+    }
     if found["testing"]:
         return dict(rel, base_url=live["testing_folder"])
-    return dict(rel, base_url=live["unlisted_folders"][0]["base_url"],
-                unlisted=found["number"])
+    return dict(rel, base_url=live["unlisted_folders"][0]["base_url"], unlisted=found["number"])
 
 
 # Release discovery for the Images page. The page lists what the mirror carries
@@ -341,20 +359,23 @@ def _discover_listing(entry: dict) -> list[dict] | None:
     Rocky's numbered folders), newest first; None if it cannot be read."""
     spec = entry["release_listing"]
     try:
-        listing = _read_listing(spec["url"].format(mirror=entry["default_mirror"]).rstrip("/"),
-                                _DISCOVERY_TIMEOUT)
+        listing = _read_listing(
+            spec["url"].format(mirror=entry["default_mirror"]).rstrip("/"), _DISCOVERY_TIMEOUT
+        )
     except NetbootError:
         return None
     ids = {m.group(1) for m in re.finditer(r'href="(?:\./)?' + spec["regex"] + '"', listing)}
     if spec.get("min"):
         ids = {i for i in ids if _version_key(i) >= _version_key(spec["min"])}
-    newest = sorted(ids, key=_version_key, reverse=True)[:spec.get("count", 10)]
+    newest = sorted(ids, key=_version_key, reverse=True)[: spec.get("count", 10)]
     if not newest:
         return None
     dates = _eol_dates(entry)
     ahead = _unreleased(entry)
-    return [{"number": i, "codename": i, "testing": i.lower() in ahead,
-             "eol": dates.get(i.lower())} for i in newest]
+    return [
+        {"number": i, "codename": i, "testing": i.lower() in ahead, "eol": dates.get(i.lower())}
+        for i in newest
+    ]
 
 
 def _unreleased(entry: dict) -> set[str]:
@@ -388,8 +409,10 @@ def discover_releases(entry: dict) -> list[dict] | None:
         return None
     # One quick probe first, so a Beacon host with no internet waits seconds,
     # not one timeout per suite.
-    if not _suite_info(lookup["release_url"].format(
-            mirror=entry["default_mirror"], suite=lookup["suites"][0]), _DISCOVERY_TIMEOUT):
+    if not _suite_info(
+        lookup["release_url"].format(mirror=entry["default_mirror"], suite=lookup["suites"][0]),
+        _DISCOVERY_TIMEOUT,
+    ):
         return None
     found = lookup_suites(entry, entry["default_mirror"], _DISCOVERY_TIMEOUT)
     if not found:
@@ -408,8 +431,7 @@ def _cached_discovery(entry: dict) -> list[dict] | None:
     found = discover_releases(entry)
     if found is None and (entry.get("number_lookup") or entry.get("release_listing")):
         log.info("Release lookup for %s failed; showing the catalog's list", entry["id"])
-    _discovery_cache[entry["id"]] = (now + (_DISCOVERY_TTL if found else _DISCOVERY_RETRY),
-                                     found)
+    _discovery_cache[entry["id"]] = (now + (_DISCOVERY_TTL if found else _DISCOVERY_RETRY), found)
     return found
 
 
@@ -427,8 +449,10 @@ def with_discovered(entry: dict, found: list[dict]) -> dict:
     # Ubuntu's default is the newest long-term release, not the newest one.
     prefer = (entry.get("release_listing") or {}).get("prefer")
     if prefer:
-        stable = next((f["codename"] for f in found
-                       if re.search(prefer, f["codename"]) and not f["testing"]), stable)
+        stable = next(
+            (f["codename"] for f in found if re.search(prefer, f["codename"]) and not f["testing"]),
+            stable,
+        )
 
     def merged(listed: list[dict], make) -> list[dict]:
         by_id = {r["id"]: r for r in listed}
@@ -456,8 +480,10 @@ def with_discovered(entry: dict, found: list[dict]) -> dict:
         entry["releases"] = merged(entry.get("releases", []), plain)
     live = entry.get("live")
     if live:
-        live["releases"] = merged(live.get("releases", []), plain if live.get("folder")
-                                  else lambda f: _live_release_for(entry, live, f))
+        live["releases"] = merged(
+            live.get("releases", []),
+            plain if live.get("folder") else lambda f: _live_release_for(entry, live, f),
+        )
     return entry
 
 
@@ -474,8 +500,7 @@ def current_build(entry: dict, release: str) -> str | None:
     if not spec:
         return None
     # Filled with replace, not format: the regex has its own braces ({8}).
-    url = spec["url"].replace("{mirror}", entry["default_mirror"]).replace(
-        "{version}", release)
+    url = spec["url"].replace("{mirror}", entry["default_mirror"]).replace("{version}", release)
     text = _fetch_text(url)
     if text is None:
         return None
@@ -566,8 +591,9 @@ def _without(entry: dict, flag: str) -> dict:
     if "releases" in entry:
         entry["releases"] = [r for r in entry["releases"] if not r.get(flag)]
     if entry.get("live"):
-        entry["live"]["releases"] = [r for r in entry["live"].get("releases", [])
-                                     if not r.get(flag)]
+        entry["live"]["releases"] = [
+            r for r in entry["live"].get("releases", []) if not r.get(flag)
+        ]
     return entry
 
 
@@ -580,6 +606,7 @@ def _without(entry: dict, flag: str) -> dict:
 # release whose day is still ahead by distro-info-data (Ubuntu's beta) is marked
 # with its releases.
 
+
 def discover_prereleases(entry: dict) -> list[dict] | None:
     """The pre-releases the distro publishes now, newest first, each as a release
     for the Release list. None if the mirror cannot be read."""
@@ -589,8 +616,9 @@ def discover_prereleases(entry: dict) -> list[dict] | None:
     listing = spec.get("listing")
     if listing:
         try:
-            text = _read_listing(listing["url"].format(mirror=mirror).rstrip("/"),
-                                 _DISCOVERY_TIMEOUT)
+            text = _read_listing(
+                listing["url"].format(mirror=mirror).rstrip("/"), _DISCOVERY_TIMEOUT
+            )
         except NetbootError:
             return None
         named = {}
@@ -619,16 +647,17 @@ def discover_prereleases(entry: dict) -> list[dict] | None:
                 continue
             number, stage = str(item.get(states["id"], "")), str(item.get(states["state"], ""))
             if re.fullmatch(r"[A-Za-z0-9 ._-]{1,20}", stage):
-                found.append({"id": number, "number": number, "stage": stage,
-                              "label": states["label"]})
+                found.append(
+                    {"id": number, "number": number, "stage": stage, "label": states["label"]}
+                )
     out = []
     for item in found:
         if not _RELEASE_RE.fullmatch(item["id"]):
             continue
-        name = item["label"].format(name=entry["name"], number=item.get("number", ""),
-                                    stage=item.get("stage", ""))
-        rel = {"id": item["id"], "name": name, "label": f"{name} — pre-release",
-               "prerelease": True}
+        name = item["label"].format(
+            name=entry["name"], number=item.get("number", ""), stage=item.get("stage", "")
+        )
+        rel = {"id": item["id"], "name": name, "label": f"{name} — pre-release", "prerelease": True}
         if item.get("number"):
             rel["number"] = item["number"]
         if spec.get("default_mirror"):
@@ -651,7 +680,9 @@ def _cached_prereleases(entry: dict) -> list[dict] | None:
     if found is None:
         log.info("Pre-release lookup for %s failed; none are listed", entry["id"])
     _prerelease_cache[entry["id"]] = (
-        now + (_DISCOVERY_TTL if found is not None else _DISCOVERY_RETRY), found)
+        now + (_DISCOVERY_TTL if found is not None else _DISCOVERY_RETRY),
+        found,
+    )
     return found
 
 
@@ -664,7 +695,7 @@ def _superseded(number: str | None, released: list[str]) -> bool:
         return False
     for version in released:
         have = _version_key(version)
-        if have and have[0] == want[0] and have[:len(want)] >= want:
+        if have and have[0] == want[0] and have[: len(want)] >= want:
             return True
     return False
 
@@ -681,11 +712,19 @@ def with_prereleases(entry: dict, found: list[dict]) -> dict:
     if entry.get("live") and spec.get("live") is not False:
         lists.append(entry["live"].setdefault("releases", []))
     for listed in lists:
-        released = [v for r in listed if not r.get("prerelease")
-                    for v in (r["id"], r.get("number"), r.get("build")) if v]
+        released = [
+            v
+            for r in listed
+            if not r.get("prerelease")
+            for v in (r["id"], r.get("number"), r.get("build"))
+            if v
+        ]
         ids = {r["id"] for r in listed}
-        listed[:0] = [dict(p) for p in found
-                      if p["id"] not in ids and not _superseded(p.get("number"), released)]
+        listed[:0] = [
+            dict(p)
+            for p in found
+            if p["id"] not in ids and not _superseded(p.get("number"), released)
+        ]
     return entry
 
 
@@ -705,7 +744,8 @@ def prerelease_release(entry: dict, release: str, live: bool = False) -> dict | 
     if rel is not None:
         return rel if rel.get("prerelease") else None
     if _prerelease_match(entry, release) or (
-            entry.get("number_lookup") and release.lower() in ("sid", "unstable", "testing")):
+        entry.get("number_lookup") and release.lower() in ("sid", "unstable", "testing")
+    ):
         return {"id": release, "label": f"{entry['name']} {release}"}
     return None
 
@@ -725,8 +765,9 @@ def ended_release(entry: dict, release: str, live: bool = False) -> dict | None:
 def validate_release(release: str) -> str:
     release = release.strip()
     if not _RELEASE_RE.fullmatch(release):
-        raise NetbootError("Release may only contain letters, digits, '.', "
-                           "'_' and '-' (for example: trixie).")
+        raise NetbootError(
+            "Release may only contain letters, digits, '.', '_' and '-' (for example: trixie)."
+        )
     return release
 
 
@@ -738,19 +779,24 @@ def validate_mirror(mirror: str) -> str:
     """
     mirror = mirror.strip().rstrip("/")
     parsed = urlparse(mirror)
-    if (parsed.scheme not in ("http", "https") or not parsed.netloc
-            or re.search(r"[^A-Za-z0-9._~:/@%+-]", mirror[len(parsed.scheme) + 3:])
-            or parsed.query or parsed.fragment or parsed.params):
-        raise NetbootError("Mirror must be an http:// or https:// URL, for "
-                           "example https://deb.debian.org/debian.")
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.netloc
+        or re.search(r"[^A-Za-z0-9._~:/@%+-]", mirror[len(parsed.scheme) + 3 :])
+        or parsed.query
+        or parsed.fragment
+        or parsed.params
+    ):
+        raise NetbootError(
+            "Mirror must be an http:// or https:// URL, for example https://deb.debian.org/debian."
+        )
     return mirror
 
 
 def validate_source_url(url: str) -> str:
     url = url.strip()
     parsed = urlparse(url)
-    if (parsed.scheme not in ("http", "https") or not parsed.netloc
-            or re.search(r"\s", url)):
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or re.search(r"\s", url):
         raise NetbootError("Archive URL must be an http:// or https:// URL.")
     return url
 
@@ -775,8 +821,10 @@ def resolve_archive_url(entry: dict, mirror: str, release: str) -> str:
         # (ubuntu-26.10-beta-netboot-amd64.tar.gz).
         names = _listed_names(listing, beta, release)
     if not names:
-        raise NetbootError(f"No {entry['name']} {release} netboot archive was found at "
-                           f"{folder}/. Check the release and the mirror.")
+        raise NetbootError(
+            f"No {entry['name']} {release} netboot archive was found at "
+            f"{folder}/. Check the release and the mirror."
+        )
     return f"{folder}/{names[-1]}"
 
 
@@ -785,15 +833,25 @@ def _listed_names(listing: str, regex: str, release: str) -> list[str]:
     return sorted({m.group(0) for m in rx.finditer(listing)}, key=_version_key)
 
 
-def boot_args(entry: dict, mirror: str, release: str, image_id: int = 0,
-              values: dict | None = None) -> str:
+def boot_args(
+    entry: dict, mirror: str, release: str, image_id: int = 0, values: dict | None = None
+) -> str:
     """The kernel command line. image_id places files kept on Beacon
     (${boot-url}/os/<id>/...); values are read from the archive (Ubuntu's ISO URL)."""
     parsed = urlparse(mirror)
-    return for_release(entry, release).get("boot_args", "").format(
-        mirror=mirror, version=release, mirror_proto=parsed.scheme,
-        mirror_host=parsed.netloc, mirror_path=parsed.path or "/", image_id=image_id,
-        **(values or {}))
+    return (
+        for_release(entry, release)
+        .get("boot_args", "")
+        .format(
+            mirror=mirror,
+            version=release,
+            mirror_proto=parsed.scheme,
+            mirror_host=parsed.netloc,
+            mirror_path=parsed.path or "/",
+            image_id=image_id,
+            **(values or {}),
+        )
+    )
 
 
 def archive_values(entry: dict, mirror: str, values: dict) -> dict:
@@ -803,7 +861,7 @@ def archive_values(entry: dict, mirror: str, values: dict) -> dict:
     out = {}
     for key, value in values.items():
         if mirror != default and value.startswith(default + "/"):
-            value = mirror + value[len(default):]
+            value = mirror + value[len(default) :]
         out[key] = value
     return out
 
@@ -825,10 +883,15 @@ def validate_flavour(live: dict, flavour: str, release: str | None = None) -> st
         raise NetbootError("Choose one of the listed desktops.")
     # A pre-release counts as its major release (Rocky's 9.9-BETA as 9).
     major = re.match(r"[0-9]+", release or "")
-    if (release is not None and found.get("only") and release not in found["only"]
-            and not (major and major.group(0) in found["only"])):
-        raise NetbootError(f"{found['label']} is only published for release "
-                           f"{', '.join(found['only'])}.")
+    if (
+        release is not None
+        and found.get("only")
+        and release not in found["only"]
+        and not (major and major.group(0) in found["only"])
+    ):
+        raise NetbootError(
+            f"{found['label']} is only published for release {', '.join(found['only'])}."
+        )
     return flavour
 
 
@@ -837,8 +900,18 @@ def live_for_flavour(live: dict, flavour: str) -> dict:
     pattern or mirror (Ubuntu's own desktop is on releases.ubuntu.com, the
     flavours on cdimage.ubuntu.com)."""
     found = next((f for f in live.get("flavours", []) if f["id"] == flavour), {})
-    over = {k: found[k] for k in ("folder", "iso_regex", "default_mirror", "dir_regex",
-                                  "kernel_member", "initrd_member") if k in found}
+    over = {
+        k: found[k]
+        for k in (
+            "folder",
+            "iso_regex",
+            "default_mirror",
+            "dir_regex",
+            "kernel_member",
+            "initrd_member",
+        )
+        if k in found
+    }
     return dict(live, **over) if over else live
 
 
@@ -849,27 +922,32 @@ def live_mirror(entry: dict, live: dict, flavour: str) -> str:
 def _flavour_fields(live: dict, flavour: str) -> dict:
     """A flavour's text fields (dir, file, ...) for the folder and file templates."""
     found = next((f for f in live.get("flavours", []) if f["id"] == flavour), {})
-    return {k: v for k, v in found.items()
-            if isinstance(v, str) and k not in ("flavour", "version", "mirror", "dir_regex")}
+    return {
+        k: v
+        for k, v in found.items()
+        if isinstance(v, str) and k not in ("flavour", "version", "mirror", "dir_regex")
+    }
 
 
-def resolve_flavour_iso_url(live: dict, flavour: str, mirror: str, version: str,
-                            over: dict | None = None) -> str:
+def resolve_flavour_iso_url(
+    live: dict, flavour: str, mirror: str, version: str, over: dict | None = None
+) -> str:
     """The newest live ISO of a flavour and release, for a distro whose ISO folder
     follows a template ({mirror}/releases/{version}/Spins/x86_64/iso). over
     replaces the folder or file pattern, even a flavour's own."""
     lv = dict(live_for_flavour(live, flavour), **(over or {}))
-    folder = lv["folder"].format(mirror=mirror, version=version, flavour=flavour,
-                                 **_flavour_fields(live, flavour))
+    folder = lv["folder"].format(
+        mirror=mirror, version=version, flavour=flavour, **_flavour_fields(live, flavour)
+    )
     if lv.get("dir_regex"):
         # One folder per build (CachyOS's ISO/desktop/260809/): take the newest.
-        folder = resolve_release_folder({"dir_regex": lv["dir_regex"], "label": flavour},
-                                        folder)
+        folder = resolve_release_folder({"dir_regex": lv["dir_regex"], "label": flavour}, folder)
     return resolve_live_iso_url(lv, folder, flavour, version)
 
 
-def resolve_release_iso_url(entry: dict, live: dict, flavour: str, mirror: str,
-                            release: str) -> str:
+def resolve_release_iso_url(
+    entry: dict, live: dict, flavour: str, mirror: str, release: str
+) -> str:
     """The live ISO for a flavour and release of a distro whose ISO folder follows
     a template. A pre-release is looked for where the distro keeps it. Before its
     release day a release has only beta ISOs (Ubuntu's ubuntu-26.10-beta-...,
@@ -920,9 +998,11 @@ def resolve_unlisted_live_url(live: dict, number: str, flavour: str) -> str:
             continue
         if re.search(rf"debian-live-{re.escape(number)}\.", url.rsplit("/", 1)[-1]):
             return url
-    raise NetbootError(f"No live ISO for Debian {number} was found in Debian's current "
-                       "or archive folders. If it is a pre-release, choose "
-                       "'Download from a URL' and paste the ISO address.")
+    raise NetbootError(
+        f"No live ISO for Debian {number} was found in Debian's current "
+        "or archive folders. If it is a pre-release, choose "
+        "'Download from a URL' and paste the ISO address."
+    )
 
 
 def check_live_iso_matches(live: dict, rel: dict, url: str) -> None:
@@ -943,9 +1023,11 @@ def check_live_iso_matches(live: dict, rel: dict, url: str) -> None:
     if (m.group(1) == "testing") if testing else m.group(1).startswith(f"{number}."):
         return
     found = "the testing build" if m.group(1) == "testing" else f"Debian {m.group(1)}"
-    raise NetbootError(f"The Mirror folder holds {found} ({name}), not {rel['label']}. "
-                       "Pick the release again so the Mirror box is refilled, or "
-                       "correct the folder.")
+    raise NetbootError(
+        f"The Mirror folder holds {found} ({name}), not {rel['label']}. "
+        "Pick the release again so the Mirror box is refilled, or "
+        "correct the folder."
+    )
 
 
 def resolve_release_folder(rel: dict, base_url: str) -> str:
@@ -980,8 +1062,10 @@ def _read_listing(base_url: str, timeout: int = 30) -> str:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read(4 * 1024 * 1024).decode("utf-8", "replace")
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise NetbootError(f"Could not read {base_url}/ ({getattr(exc, 'reason', exc)}). "
-                           "Check the mirror and the Beacon host's internet access.")
+        raise NetbootError(
+            f"Could not read {base_url}/ ({getattr(exc, 'reason', exc)}). "
+            "Check the mirror and the Beacon host's internet access."
+        )
 
 
 def resolve_live_iso_url(live: dict, base_url: str, flavour: str, version: str = "") -> str:
@@ -995,8 +1079,10 @@ def resolve_live_iso_url(live: dict, base_url: str, flavour: str, version: str =
     fields = {k: re.escape(v) for k, v in _flavour_fields(live, flavour).items()}
     # Anchored at the start of a file name, so "ubuntu-..." never matches inside
     # "kubuntu-...".
-    rx = re.compile(r"(?<![\w.-])" + live["iso_regex"].format(
-        **fields, flavour=re.escape(flavour), version=re.escape(version)))
+    rx = re.compile(
+        r"(?<![\w.-])"
+        + live["iso_regex"].format(**fields, flavour=re.escape(flavour), version=re.escape(version))
+    )
     names = sorted({m.group(0) for m in rx.finditer(listing)}, key=_version_key)
     if not names:
         raise NetbootError(f"No live ISO for '{flavour}' was found at {base_url}/.")
@@ -1048,32 +1134,47 @@ def download(url: str, dest: Path, max_bytes: int = ARCHIVE_MAX_BYTES) -> None:
                             check_stop()
                             size += len(chunk)
                             if size > max_bytes:
-                                raise NetbootError("Download exceeded the size limit; "
-                                                   "refusing to continue.")
+                                raise NetbootError(
+                                    "Download exceeded the size limit; refusing to continue."
+                                )
                             out.write(chunk)
                 if expected and size < expected:
                     raise http.client.IncompleteRead(b"", expected - size)
                 part.replace(dest)
                 return
             except urllib.error.HTTPError as exc:
-                raise NetbootError(f"Download failed: the server answered {exc.code} "
-                                   f"for {url}. Check the release name and mirror.")
-            except (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLError,
-                    http.client.HTTPException) as exc:
+                raise NetbootError(
+                    f"Download failed: the server answered {exc.code} "
+                    f"for {url}. Check the release name and mirror."
+                )
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                ConnectionError,
+                ssl.SSLError,
+                http.client.HTTPException,
+            ) as exc:
                 if attempt == DOWNLOAD_ATTEMPTS:
                     if isinstance(exc, TimeoutError) or isinstance(
-                            getattr(exc, "reason", None), TimeoutError):
+                        getattr(exc, "reason", None), TimeoutError
+                    ):
                         raise NetbootError(
                             f"Download timed out ({DOWNLOAD_ATTEMPTS} tries). Check the "
-                            "Beacon host's internet access and try again.")
+                            "Beacon host's internet access and try again."
+                        )
                     if isinstance(exc, urllib.error.URLError):
-                        raise NetbootError(f"Download failed ({getattr(exc, 'reason', exc)}). "
-                                           "The Beacon host needs internet access, or upload "
-                                           "the archive instead.")
-                    raise NetbootError(f"Download failed: the connection to {url} kept "
-                                       f"dropping ({DOWNLOAD_ATTEMPTS} tries).")
-                log.info("Download of %s interrupted at %d bytes (%s); trying again",
-                         url, size, exc)
+                        raise NetbootError(
+                            f"Download failed ({getattr(exc, 'reason', exc)}). "
+                            "The Beacon host needs internet access, or upload "
+                            "the archive instead."
+                        )
+                    raise NetbootError(
+                        f"Download failed: the connection to {url} kept "
+                        f"dropping ({DOWNLOAD_ATTEMPTS} tries)."
+                    )
+                log.info(
+                    "Download of %s interrupted at %d bytes (%s); trying again", url, size, exc
+                )
                 time.sleep(_RETRY_PAUSE)
     finally:
         part.unlink(missing_ok=True)
@@ -1103,8 +1204,10 @@ def _testing_or_unknown(entry: dict, release: str) -> bool:
     lookup = entry.get("number_lookup")
     if not lookup or not lookup.get("testing"):
         return False
-    info = _suite_info(lookup["release_url"].format(
-        mirror=entry["default_mirror"], suite=lookup["testing"]), _DISCOVERY_TIMEOUT)
+    info = _suite_info(
+        lookup["release_url"].format(mirror=entry["default_mirror"], suite=lookup["testing"]),
+        _DISCOVERY_TIMEOUT,
+    )
     return not info or info.get("Codename", "").lower() == release.lower()
 
 
@@ -1113,11 +1216,12 @@ def _check_archive_release(entry: dict, text: bytes, release: str) -> None:
     # Debian's testing and unstable installers still name the last release they
     # branched from (forky's says "13 (trixie)"), so the check only holds for
     # released versions.
-    if (m and m.group(1).lower() != release.lower()
-            and not _testing_or_unknown(entry, release)):
-        raise NetbootError(f"This archive is the {m.group(1)} installer, not {release}. "
-                           f"Use {release}'s netboot archive, or add the image again "
-                           f"with {m.group(1)} as the release.")
+    if m and m.group(1).lower() != release.lower() and not _testing_or_unknown(entry, release):
+        raise NetbootError(
+            f"This archive is the {m.group(1)} installer, not {release}. "
+            f"Use {release}'s netboot archive, or add the image again "
+            f"with {m.group(1)} as the release."
+        )
 
 
 def _is_iso(path: Path) -> bool:
@@ -1130,8 +1234,9 @@ def _is_iso(path: Path) -> bool:
         return False
 
 
-def extract_boot_files(archive: Path, entry: dict, dest_dir: Path,
-                       release: str | None = None) -> dict:
+def extract_boot_files(
+    archive: Path, entry: dict, dest_dir: Path, release: str | None = None
+) -> dict:
     """Copy just the kernel and initrd out of the archive into dest_dir.
 
     Only the two named members are read (never extractall), so a hostile archive
@@ -1143,9 +1248,11 @@ def extract_boot_files(archive: Path, entry: dict, dest_dir: Path,
     arguments (Ubuntu's iso-url, from the archive's own boot menu).
     """
     if _is_iso(archive):
-        raise NetbootError("This file is an ISO image, not a netboot archive. Add an "
-                           "ISO with Upload ISO at the top of the page, or upload the "
-                           "distro's netboot.tar.gz here.")
+        raise NetbootError(
+            "This file is an ISO image, not a netboot archive. Add an "
+            "ISO with Upload ISO at the top of the page, or upload the "
+            "distro's netboot.tar.gz here."
+        )
     dest_dir.mkdir(parents=True, exist_ok=True)
     wanted = {entry["kernel_member"]: "vmlinuz", entry["initrd_member"]: "initrd"}
     reads = {v["member"]: v for v in entry.get("archive_values", [])}
@@ -1155,8 +1262,7 @@ def extract_boot_files(archive: Path, entry: dict, dest_dir: Path,
             for member in tar:
                 name = member.name.removeprefix("./")
                 if release and name == entry.get("version_member") and member.isreg():
-                    _check_archive_release(entry, tar.extractfile(member).read(4096),
-                                           release)
+                    _check_archive_release(entry, tar.extractfile(member).read(4096), release)
                 if name in reads and member.isreg():
                     text = tar.extractfile(member).read(64 * 1024).decode("utf-8", "replace")
                     m = re.search(reads[name]["regex"], text)
@@ -1172,13 +1278,17 @@ def extract_boot_files(archive: Path, entry: dict, dest_dir: Path,
         raise NetbootError(f"Could not read the archive: {exc}")
     missing = set(wanted) - found
     if missing:
-        raise NetbootError("The archive does not contain "
-                           f"{', '.join(sorted(missing))}. Is it the right "
-                           "distro and release?")
+        raise NetbootError(
+            "The archive does not contain "
+            f"{', '.join(sorted(missing))}. Is it the right "
+            "distro and release?"
+        )
     unread = sorted(m for m, v in reads.items() if v["name"] not in values)
     if unread:
-        raise NetbootError(f"The archive's {', '.join(unread)} does not give the "
-                           "address its installer needs. Is it the right distro?")
+        raise NetbootError(
+            f"The archive's {', '.join(unread)} does not give the "
+            "address its installer needs. Is it the right distro?"
+        )
     return values
 
 
@@ -1194,10 +1304,16 @@ def extract_boot_files(archive: Path, entry: dict, dest_dir: Path,
 _URL_FIELDS = ("mirror", "version")
 _ARGS_FIELDS = ("mirror", "version", "mirror_proto", "mirror_host", "mirror_path")
 _ENTRY_FIELDS = {
-    "id": "ID", "name": "Name", "default_mirror": "Default mirror",
-    "archive_url": "Archive URL", "kernel_member": "Kernel in the archive",
-    "initrd_member": "Initrd in the archive", "kernel_url": "Kernel URL",
-    "initrd_url": "Initrd URL", "boot_args": "Kernel arguments", "releases": "Releases",
+    "id": "ID",
+    "name": "Name",
+    "default_mirror": "Default mirror",
+    "archive_url": "Archive URL",
+    "kernel_member": "Kernel in the archive",
+    "initrd_member": "Initrd in the archive",
+    "kernel_url": "Kernel URL",
+    "initrd_url": "Initrd URL",
+    "boot_args": "Kernel arguments",
+    "releases": "Releases",
 }
 _RELEASE_FIELDS = {"id", "label", "number", "default", "eol", "prerelease"}
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
@@ -1229,11 +1345,17 @@ def _template_fields(value: str, label: str, allowed: tuple[str, ...]) -> set[st
         if field is None:
             continue
         if field not in allowed or spec or conversion:
-            raw = "{" + field + (f"!{conversion}" if conversion else "") + (
-                f":{spec}" if spec else "") + "}"
+            raw = (
+                "{"
+                + field
+                + (f"!{conversion}" if conversion else "")
+                + (f":{spec}" if spec else "")
+                + "}"
+            )
             names = ", ".join("{" + f + "}" for f in allowed)
-            raise NetbootError(f"{label} has an unknown placeholder {raw}. "
-                               f"Placeholders: {names}. {braces}")
+            raise NetbootError(
+                f"{label} has an unknown placeholder {raw}. Placeholders: {names}. {braces}"
+            )
         used.add(field)
     return used
 
@@ -1265,11 +1387,13 @@ def _entry_releases(value, name: str) -> list[dict]:
         if isinstance(item, str):
             item = {"id": item}
         if not isinstance(item, dict):
-            raise NetbootError("Releases: each release is a name or an object with an \"id\".")
+            raise NetbootError('Releases: each release is a name or an object with an "id".')
         unknown = sorted(set(item) - _RELEASE_FIELDS)
         if unknown:
-            raise NetbootError(f"Releases: unsupported field {', '.join(unknown)} "
-                               f"(a release takes {', '.join(sorted(_RELEASE_FIELDS))}).")
+            raise NetbootError(
+                f"Releases: unsupported field {', '.join(unknown)} "
+                f"(a release takes {', '.join(sorted(_RELEASE_FIELDS))})."
+            )
         try:
             rid = validate_release(str(item.get("id", "")))
         except NetbootError as e:
@@ -1278,16 +1402,17 @@ def _entry_releases(value, name: str) -> list[dict]:
             raise NetbootError(f"Release '{rid}' is listed twice.")
         seen.add(rid.lower())
         label = item.get("label") or f"{name} {rid}"
-        if (not isinstance(label, str) or len(label) > 128
-                or re.search(r"[\x00-\x1f\x7f]", label)):
-            raise NetbootError(f"Release '{rid}': the label must be one line of text, "
-                               "at most 128 characters.")
+        if not isinstance(label, str) or len(label) > 128 or re.search(r"[\x00-\x1f\x7f]", label):
+            raise NetbootError(
+                f"Release '{rid}': the label must be one line of text, at most 128 characters."
+            )
         rel = {"id": rid, "label": label.strip()}
         number = item.get("number")
         if number not in (None, ""):
             if not _NUMBER_RE.fullmatch(str(number)):
-                raise NetbootError(f"Release '{rid}': number must be a version number "
-                                   "such as 44 or 3.21.")
+                raise NetbootError(
+                    f"Release '{rid}': number must be a version number such as 44 or 3.21."
+                )
             rel["number"] = str(number)
         eol = item.get("eol")
         if eol not in (None, ""):
@@ -1323,13 +1448,16 @@ def validate_entry(raw) -> dict:
         raise NetbootError("An entry must be a JSON object.")
     unknown = sorted(set(raw) - set(_ENTRY_FIELDS))
     if unknown:
-        raise NetbootError(f"Unsupported field {', '.join(unknown)}. Custom entries are "
-                           "installers and take: " + ", ".join(_ENTRY_FIELDS) + ".")
+        raise NetbootError(
+            f"Unsupported field {', '.join(unknown)}. Custom entries are "
+            "installers and take: " + ", ".join(_ENTRY_FIELDS) + "."
+        )
     name = _entry_text(raw, "name", 64)
     entry_id = _entry_text(raw, "id", 32, required=False).lower() or entry_id_for(name)
     if not _ID_RE.fullmatch(entry_id):
-        raise NetbootError("ID may only contain lowercase letters, digits and '-' "
-                           "(for example: fedora).")
+        raise NetbootError(
+            "ID may only contain lowercase letters, digits and '-' (for example: fedora)."
+        )
     try:
         mirror = validate_mirror(_entry_text(raw, "default_mirror", 255))
     except NetbootError as e:
@@ -1339,16 +1467,18 @@ def validate_entry(raw) -> dict:
     kernel_url = _entry_text(raw, "kernel_url", 512, required=False)
     initrd_url = _entry_text(raw, "initrd_url", 512, required=False)
     if archive and (kernel_url or initrd_url):
-        raise NetbootError("Give either an archive URL, or a kernel URL and an initrd "
-                           "URL, not both.")
+        raise NetbootError(
+            "Give either an archive URL, or a kernel URL and an initrd URL, not both."
+        )
     if archive:
         entry["archive_url"] = archive
         for key in ("kernel_member", "initrd_member"):
             member = _entry_text(raw, key, 255).removeprefix("./")
-            if (not _MEMBER_RE.fullmatch(member)
-                    or ".." in member.split("/")):
-                raise NetbootError(f"{_ENTRY_FIELDS[key]} must be a path inside the "
-                                   "archive, such as debian-installer/amd64/linux.")
+            if not _MEMBER_RE.fullmatch(member) or ".." in member.split("/"):
+                raise NetbootError(
+                    f"{_ENTRY_FIELDS[key]} must be a path inside the "
+                    "archive, such as debian-installer/amd64/linux."
+                )
             entry[key] = member
         url_keys = ["archive_url"]
     elif kernel_url and initrd_url:
@@ -1363,19 +1493,22 @@ def validate_entry(raw) -> dict:
     for key in url_keys:
         used = _template_fields(entry[key], _ENTRY_FIELDS[key], _URL_FIELDS)
         if len(entry["releases"]) > 1 and "version" not in used:
-            raise NetbootError(f"{_ENTRY_FIELDS[key]} has no {{version}}, so every "
-                               "release would boot the same files. Add {version} "
-                               "where the release goes, or list one release.")
+            raise NetbootError(
+                f"{_ENTRY_FIELDS[key]} has no {{version}}, so every "
+                "release would boot the same files. Add {version} "
+                "where the release goes, or list one release."
+            )
     for rel in entry["releases"]:
         for key in url_keys:
             try:
                 validate_source_url(entry[key].format(mirror=mirror, version=rel["id"]))
             except NetbootError:
-                raise NetbootError(f"{_ENTRY_FIELDS[key]} does not give an http:// or "
-                                   f"https:// URL for release {rel['id']}.")
+                raise NetbootError(
+                    f"{_ENTRY_FIELDS[key]} does not give an http:// or "
+                    f"https:// URL for release {rel['id']}."
+                )
         if len(boot_args(entry, mirror, rel["id"])) > 2048:
-            raise NetbootError("Kernel arguments are longer than 2048 characters once "
-                               "filled in.")
+            raise NetbootError("Kernel arguments are longer than 2048 characters once filled in.")
     return entry
 
 
@@ -1386,8 +1519,11 @@ def parse_releases(text: str) -> list[dict]:
     for line in text.splitlines():
         rid, _, label = line.partition("|")
         if rid.strip():
-            out.append({"id": rid.strip(), "label": label.strip()} if label.strip()
-                       else {"id": rid.strip()})
+            out.append(
+                {"id": rid.strip(), "label": label.strip()}
+                if label.strip()
+                else {"id": rid.strip()}
+            )
     return out
 
 
@@ -1441,7 +1577,7 @@ def free_entry_id(db, base: str) -> str:
     while candidate in taken or db.get(CatalogEntry, candidate) is not None:
         n += 1
         suffix = f"-{n}"
-        candidate = base[:32 - len(suffix)] + suffix
+        candidate = base[: 32 - len(suffix)] + suffix
     return candidate
 
 
@@ -1487,8 +1623,10 @@ def parse_import(text: str) -> list[dict]:
     else:
         items = data
     if not isinstance(items, list) or not items:
-        raise NetbootError("The file holds no entries. It should be an entry, a list of "
-                           "entries, or {\"distros\": [...]} as in the built-in catalog.")
+        raise NetbootError(
+            "The file holds no entries. It should be an entry, a list of "
+            'entries, or {"distros": [...]} as in the built-in catalog.'
+        )
     if len(items) > MAX_CUSTOM_ENTRIES:
         raise NetbootError(f"The file holds more than {MAX_CUSTOM_ENTRIES} entries.")
     entries, problems = [], []
@@ -1500,8 +1638,10 @@ def parse_import(text: str) -> list[dict]:
         except NetbootError as e:
             problems.append(f"{label}: {e}")
     ids = [e["id"] for e in entries]
-    problems += [f"ID {i} is used by more than one entry in the file."
-                 for i in sorted({i for i in ids if ids.count(i) > 1})]
+    problems += [
+        f"ID {i} is used by more than one entry in the file."
+        for i in sorted({i for i in ids if ids.count(i) > 1})
+    ]
     if problems:
         raise NetbootError("Nothing was imported. " + " ".join(problems))
     return entries
@@ -1511,8 +1651,10 @@ def boot_file_urls(entry: dict, mirror: str, release: str) -> list[tuple[str, st
     """(label, URL) for each file the entry downloads for a release."""
     entry = for_release(entry, release)
     if entry.get("kernel_url"):
-        return [("Kernel", entry["kernel_url"].format(mirror=mirror, version=release)),
-                ("Initrd", entry["initrd_url"].format(mirror=mirror, version=release))]
+        return [
+            ("Kernel", entry["kernel_url"].format(mirror=mirror, version=release)),
+            ("Initrd", entry["initrd_url"].format(mirror=mirror, version=release)),
+        ]
     return [("Archive", archive_url(entry, mirror, release))]
 
 
@@ -1539,15 +1681,21 @@ def preview_entry(entry: dict) -> list[dict]:
     it downloads (each checked on the mirror) and the kernel command line the
     boot menu will carry."""
     mirror = entry["default_mirror"]
-    rows = [{"release": r, "files": boot_file_urls(entry, mirror, r["id"]),
-             "boot_args": boot_args(entry, mirror, r["id"])}
-            for r in entry["releases"]]
+    rows = [
+        {
+            "release": r,
+            "files": boot_file_urls(entry, mirror, r["id"]),
+            "boot_args": boot_args(entry, mirror, r["id"]),
+        }
+        for r in entry["releases"]
+    ]
     urls = [url for row in rows for _, url in row["files"]]
     with ThreadPoolExecutor(max_workers=8) as pool:
         checks = dict(zip(urls, pool.map(check_url, urls)))
     for row in rows:
-        row["files"] = [{"label": label, "url": url, "check": checks[url]}
-                        for label, url in row["files"]]
+        row["files"] = [
+            {"label": label, "url": url, "check": checks[url]} for label, url in row["files"]
+        ]
     return rows
 
 
@@ -1570,11 +1718,18 @@ def fetch_boot_files(entry: dict, mirror: str, release: str, dest_dir: Path) -> 
     """
     dest_dir.mkdir(parents=True, exist_ok=True)
     (_, kernel), (_, initrd) = boot_file_urls(entry, mirror, release)
-    files = [(kernel, dest_dir / "vmlinuz", ARCHIVE_MAX_BYTES),
-             (initrd, dest_dir / "initrd", ARCHIVE_MAX_BYTES)]
+    files = [
+        (kernel, dest_dir / "vmlinuz", ARCHIVE_MAX_BYTES),
+        (initrd, dest_dir / "initrd", ARCHIVE_MAX_BYTES),
+    ]
     for extra in for_release(entry, release).get("extra_files", []):
-        files.append((extra["url"].format(mirror=mirror, version=release),
-                      dest_dir / extra["dest"], LIVE_ISO_MAX_BYTES))
+        files.append(
+            (
+                extra["url"].format(mirror=mirror, version=release),
+                dest_dir / extra["dest"],
+                LIVE_ISO_MAX_BYTES,
+            )
+        )
     total = 0
     for url, dest, cap in files:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1584,6 +1739,5 @@ def fetch_boot_files(entry: dict, mirror: str, release: str, dest_dir: Path) -> 
             raise NetbootError(f"{url} is empty.")
         total += size
         if dest.name == "vmlinuz" and not _is_kernel(dest):
-            raise NetbootError(f"{kernel} is not a Linux kernel. Check the entry's "
-                               "kernel URL.")
+            raise NetbootError(f"{kernel} is not a Linux kernel. Check the entry's kernel URL.")
     return total

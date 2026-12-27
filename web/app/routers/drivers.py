@@ -3,6 +3,7 @@
 Admin-only for writes. See services.drivers for what the folder is and why
 uploading to it needs no image reprocessing.
 """
+
 import shutil
 import tempfile
 from pathlib import Path
@@ -33,9 +34,10 @@ def _rebake(request: Request, db: Session) -> None:
     request.session["driver_notice"] = (
         f"Boot images updated: {n} Windows image{'' if n == 1 else 's'} "
         "re-baked with the current NIC drivers."
-        if n else
-        "No ready Windows image to re-bake — the drivers will be baked in "
-        "when a Windows image is processed.")
+        if n
+        else "No ready Windows image to re-bake — the drivers will be baked in "
+        "when a Windows image is processed."
+    )
 
 
 def _fail(request: Request, message: str) -> RedirectResponse:
@@ -50,30 +52,43 @@ def _fail(request: Request, message: str) -> RedirectResponse:
 
 
 @router.get("/drivers")
-def drivers_page(request: Request, user: User = Depends(require_user),
-                 db: Session = Depends(get_db)):
+def drivers_page(
+    request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)
+):
     entries = driver_svc.list_entries()
     boot_entries = driver_svc.list_entries(config.NICDRIVERS_DIR)
     # Mark catalog packs that are already staged so the page offers Fetch only
     # for the missing ones (a re-fetch is delete + fetch, same as re-upload).
     staged = {e["name"] for e in entries}
     staged_boot = {e["name"] for e in boot_entries}
-    catalog = [dict(p, staged=p["id"] in (
-                   staged_boot if p.get("target") == "boot" else staged))
-               for p in driver_svc.load_catalog()]
-    return render(request, db, "drivers.html", active="drivers", entries=entries,
-                  boot_entries=boot_entries,
-                  total_infs=driver_svc.total_infs(entries),
-                  human_size=driver_svc.human_size, catalog=catalog,
-                  error=request.session.pop("driver_error", None),
-                  notice=request.session.pop("driver_notice", None))
+    catalog = [
+        dict(p, staged=p["id"] in (staged_boot if p.get("target") == "boot" else staged))
+        for p in driver_svc.load_catalog()
+    ]
+    return render(
+        request,
+        db,
+        "drivers.html",
+        active="drivers",
+        entries=entries,
+        boot_entries=boot_entries,
+        total_infs=driver_svc.total_infs(entries),
+        human_size=driver_svc.human_size,
+        catalog=catalog,
+        error=request.session.pop("driver_error", None),
+        notice=request.session.pop("driver_notice", None),
+    )
 
 
 @router.post("/drivers/upload")
-async def upload(request: Request, user: User = Depends(require_admin),
-                 name: str = Form(""), target: str = Form("share"),
-                 files: list[UploadFile] = File(...),
-                 db: Session = Depends(get_db)):
+async def upload(
+    request: Request,
+    user: User = Depends(require_admin),
+    name: str = Form(""),
+    target: str = Form("share"),
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+):
     files = [f for f in files if f.filename]
     if not files:
         return _fail(request, "No files selected.")
@@ -91,8 +106,10 @@ async def upload(request: Request, user: User = Depends(require_admin),
     except driver_svc.DriverError as exc:
         return _fail(request, str(exc))
     if dest.exists():
-        return _fail(request, f"“{pack_name}” already exists. Delete it first, or "
-                              "upload under a different name.")
+        return _fail(
+            request,
+            f"“{pack_name}” already exists. Delete it first, or upload under a different name.",
+        )
 
     dest.mkdir(parents=True)
     try:
@@ -132,8 +149,12 @@ async def upload(request: Request, user: User = Depends(require_admin),
 
 
 @router.post("/drivers/fetch")
-def fetch(request: Request, pack: str = Form(...),
-          user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def fetch(
+    request: Request,
+    pack: str = Form(...),
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     """Download + verify + stage one curated pack from drivers_catalog.json.
 
     Sync on purpose: FastAPI runs it in the threadpool, and the payloads are
@@ -156,9 +177,13 @@ def fetch(request: Request, pack: str = Form(...),
 
 
 @router.post("/drivers/delete")
-def delete(request: Request, entry: str = Form(...),
-           target: str = Form("share"), user: User = Depends(require_admin),
-           db: Session = Depends(get_db)):
+def delete(
+    request: Request,
+    entry: str = Form(...),
+    target: str = Form("share"),
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     try:
         driver_svc.delete_entry(entry, driver_svc.target_root(target))
     except driver_svc.DriverError as exc:

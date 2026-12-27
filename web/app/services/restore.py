@@ -30,6 +30,7 @@ change and what would be rejected before committing. The staged file sits beside
 the live database in DATA_DIR so the final swap is an atomic os.replace within a
 single filesystem.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -85,8 +86,12 @@ HOST_KEYS = {
 # on their own, but they only make sense relative to server_ip -- so when that is
 # rejected, the whole block is flagged for review rather than silently applied.
 NETWORK_KEYS = (
-    "dhcp_mode", "dhcp_range_start", "dhcp_range_end",
-    "dhcp_subnet_mask", "dhcp_gateway", "dhcp_dns",
+    "dhcp_mode",
+    "dhcp_range_start",
+    "dhcp_range_end",
+    "dhcp_subnet_mask",
+    "dhcp_gateway",
+    "dhcp_dns",
 )
 
 # Update bookkeeping describes the deployment doing the restoring, not the one
@@ -118,8 +123,7 @@ def _connect_ro(path: Path) -> sqlite3.Connection:
 
 
 def _tables(conn: sqlite3.Connection) -> set[str]:
-    rows = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
     return {r[0] for r in rows}
 
 
@@ -145,7 +149,8 @@ def inspect_backup(path: Path) -> dict:
         if fh.read(len(_MAGIC)) != _MAGIC:
             raise RestoreError(
                 "That is not a SQLite database. Upload the beacon-backup.db "
-                "file downloaded from this page, not an archive or an export.")
+                "file downloaded from this page, not an archive or an export."
+            )
 
     try:
         conn = _connect_ro(path)
@@ -160,14 +165,17 @@ def inspect_backup(path: Path) -> dict:
             raise RestoreError(
                 "The database failed SQLite's integrity check — the file is "
                 "corrupt or was truncated in transfer. Download the backup "
-                "again.")
+                "again."
+            )
 
         present = _tables(conn)
         missing = _REQUIRED_TABLES - present
         if missing:
             raise RestoreError(
                 "This does not look like a Beacon backup: it has no "
-                + ", ".join(sorted(missing)) + " table.")
+                + ", ".join(sorted(missing))
+                + " table."
+            )
 
         # Beacon's schema has no triggers or views. One in an uploaded file
         # would become part of the live database and run on later writes (say,
@@ -177,32 +185,34 @@ def inspect_backup(path: Path) -> dict:
         ).fetchall()
         if extra:
             raise RestoreError(
-                "This file contains database " + ", ".join(
-                    f"{kind} {name}" for kind, name in extra)
+                "This file contains database "
+                + ", ".join(f"{kind} {name}" for kind, name in extra)
                 + ", which Beacon never creates. It was not made by Beacon's "
-                  "backup and was not restored.")
+                "backup and was not restored."
+            )
 
         user_cols = _columns(conn, "users")
         if "username" not in user_cols or "role" not in user_cols:
             raise RestoreError(
                 "The users table is not in Beacon's format — this backup came "
-                "from a different application.")
+                "from a different application."
+            )
 
-        admins = [r[0] for r in conn.execute(
-            "SELECT username FROM users WHERE role='admin' ORDER BY username")]
+        admins = [
+            r[0]
+            for r in conn.execute("SELECT username FROM users WHERE role='admin' ORDER BY username")
+        ]
         if not admins:
             raise RestoreError(
                 "This backup contains no admin account, so restoring it would "
-                "lock you out of Beacon permanently.")
+                "lock you out of Beacon permanently."
+            )
 
-        usernames = [r[0] for r in conn.execute(
-            "SELECT username FROM users ORDER BY username")]
-        settings = {k: v for k, v in conn.execute(
-            "SELECT key, value FROM settings")}
+        usernames = [r[0] for r in conn.execute("SELECT username FROM users ORDER BY username")]
+        settings = {k: v for k, v in conn.execute("SELECT key, value FROM settings")}
         images = [
             {"name": r[0], "filename": r[1], "status": r[2]}
-            for r in conn.execute(
-                "SELECT name, filename, status FROM images ORDER BY name")
+            for r in conn.execute("SELECT name, filename, status FROM images ORDER BY name")
         ]
         events = 0
         if "boot_events" in present:
@@ -247,21 +257,17 @@ def _host_decision(key: str, current: str, incoming: str) -> dict:
 
     # A backup that never had the value set would otherwise wipe a working one.
     if not incoming:
-        return {**row, "action": "keep",
-                "reason": "the backup has no value for this setting"}
+        return {**row, "action": "keep", "reason": "the backup has no value for this setting"}
 
     if not known:
         # No host /proc mounted (or unreadable). Trusting the backup preserves
         # the pre-validation behaviour; the warning says why it wasn't checked.
-        return {**row, "action": "restore", "reason": "could not be verified",
-                "unverified": True}
+        return {**row, "action": "restore", "reason": "could not be verified", "unverified": True}
 
     if incoming in known:
-        return {**row, "action": "restore",
-                "reason": f"confirmed as {description}"}
+        return {**row, "action": "restore", "reason": f"confirmed as {description}"}
 
-    return {**row, "action": "keep",
-            "reason": f"“{incoming}” is not {description}"}
+    return {**row, "action": "keep", "reason": f"“{incoming}” is not {description}"}
 
 
 def build_preview(db, path: Path) -> dict:
@@ -284,13 +290,14 @@ def build_preview(db, path: Path) -> dict:
         if row["action"] == "keep":
             rejected_host = True
             warnings.append(
-                f"{_label(key)} will keep this host's value "
-                f"“{row['current']}” — {row['reason']}.")
+                f"{_label(key)} will keep this host's value “{row['current']}” — {row['reason']}."
+            )
         elif row.get("unverified"):
             warnings.append(
                 f"{_label(key)} could not be checked against this host "
                 "(the host's /proc isn't mounted), so the backup's value "
-                f"“{row['incoming']}” will be restored as-is.")
+                f"“{row['incoming']}” will be restored as-is."
+            )
 
     # Ordinary settings: everything that isn't host identity or deployment
     # bookkeeping, shown only where the value actually changes.
@@ -302,8 +309,9 @@ def build_preview(db, path: Path) -> dict:
             continue
         before, after = current.get(key, ""), incoming.get(key, "")
         if before != after:
-            setting_rows.append({"key": key, "current": before,
-                                 "incoming": after, "action": "restore"})
+            setting_rows.append(
+                {"key": key, "current": before, "incoming": after, "action": "restore"}
+            )
 
     # A rejected host setting means this backup was taken somewhere else, so the
     # rest of the network block describes that other network too. It can't be
@@ -314,13 +322,15 @@ def build_preview(db, path: Path) -> dict:
             "The backup's DHCP range, gateway and DNS will be restored, but "
             "they describe the network the backup was taken on. Review the "
             "network settings after the restore — dnsmasq is regenerated from "
-            "them as soon as Beacon restarts.")
+            "them as soon as Beacon restarts."
+        )
 
     if backup["images"]:
         warnings.append(
             f"{len(backup['images'])} image(s) will be listed again. Any whose "
             "extracted files are missing are marked “needs reprocess” at "
-            "startup and stay out of the boot menu until reprocessed.")
+            "startup and stay out of the boot menu until reprocessed."
+        )
 
     current_users = set(_current_usernames(db))
     incoming_users = set(backup["usernames"])
@@ -348,20 +358,19 @@ def build_preview(db, path: Path) -> dict:
 
 
 def _label(key: str) -> str:
-    return {"server_ip": "Server IP",
-            "boot_interface": "Boot interface"}.get(key, key)
+    return {"server_ip": "Server IP", "boot_interface": "Boot interface"}.get(key, key)
 
 
 def _current_usernames(db) -> list[str]:
     from ..models import User
+
     return [u.username for u in db.query(User).all()]
 
 
 # ---------------------------------------------------------------------------
 # Applying
 # ---------------------------------------------------------------------------
-def _rewrite_staged(path: Path, overrides: dict[str, str], notice: str,
-                    level: str) -> None:
+def _rewrite_staged(path: Path, overrides: dict[str, str], notice: str, level: str) -> None:
     """Fix up the staged database in place, before it becomes the live one.
 
     Doing this here rather than after the swap means the database is already
@@ -376,9 +385,9 @@ def _rewrite_staged(path: Path, overrides: dict[str, str], notice: str,
                 conn.execute(
                     "INSERT INTO settings (key, value) VALUES (?, ?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                    (key, value))
-            conn.execute("DELETE FROM settings WHERE key LIKE ?",
-                         (_DEPLOYMENT_KEY_PREFIX + "%",))
+                    (key, value),
+                )
+            conn.execute("DELETE FROM settings WHERE key LIKE ?", (_DEPLOYMENT_KEY_PREFIX + "%",))
             for key, value in (
                 (_NOTICE_KEY, notice),
                 (_NOTICE_LEVEL_KEY, level),
@@ -387,7 +396,8 @@ def _rewrite_staged(path: Path, overrides: dict[str, str], notice: str,
                 conn.execute(
                     "INSERT INTO settings (key, value) VALUES (?, ?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                    (key, value))
+                    (key, value),
+                )
     finally:
         conn.close()
 
@@ -399,8 +409,12 @@ def docker_available() -> bool:
     this process would keep serving from the replaced file's unlinked inode.
     """
     try:
-        proc = subprocess.run(["docker", "version", "--format", "{{.Server.Version}}"],
-                              capture_output=True, text=True, timeout=10)
+        proc = subprocess.run(
+            ["docker", "version", "--format", "{{.Server.Version}}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
     return proc.returncode == 0
@@ -419,8 +433,11 @@ def restart_self() -> None:
     has already reached the browser when the container goes down.
     """
     try:
-        subprocess.Popen(["docker", "restart", _WEB_CONTAINER],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(
+            ["docker", "restart", _WEB_CONTAINER],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     except OSError as exc:
         log.error("Restore: could not restart %s: %s", _WEB_CONTAINER, exc)
 
@@ -433,15 +450,16 @@ def apply(db, path: Path) -> dict:
     """
     preview = build_preview(db, path)
 
-    overrides = {row["key"]: row["current"]
-                 for row in preview["host"] if row["action"] == "keep"}
+    overrides = {row["key"]: row["current"] for row in preview["host"] if row["action"] == "keep"}
 
     kept = [f"{_label(k)} “{v}”" for k, v in overrides.items()]
     if kept:
-        notice = ("Database restored from backup. This host's "
-                  + " and ".join(kept)
-                  + " were kept because the backup's values do not describe "
-                    "this machine. Check the network settings below.")
+        notice = (
+            "Database restored from backup. This host's "
+            + " and ".join(kept)
+            + " were kept because the backup's values do not describe "
+            "this machine. Check the network settings below."
+        )
         level = "warn"
     else:
         notice = "Database restored from backup."
@@ -458,10 +476,15 @@ def apply(db, path: Path) -> dict:
     # never a partial copy, even if the machine loses power here.
     os.replace(path, config.DB_PATH)
 
-    log.warning("Database restored from backup (kept host settings: %s)",
-                ", ".join(overrides) or "none")
-    return {"notice": notice, "level": level, "kept": overrides,
-            "pre_restore": str(PRE_RESTORE_PATH)}
+    log.warning(
+        "Database restored from backup (kept host settings: %s)", ", ".join(overrides) or "none"
+    )
+    return {
+        "notice": notice,
+        "level": level,
+        "kept": overrides,
+        "pre_restore": str(PRE_RESTORE_PATH),
+    }
 
 
 def clear_staged() -> None:
@@ -478,6 +501,7 @@ def clear_staged() -> None:
 def current_notice(db) -> dict:
     """The outcome of the last restore, for the settings page to show."""
     from ..store import get_setting
+
     text = get_setting(db, _NOTICE_KEY, "")
     if not text:
         return {}
@@ -490,5 +514,6 @@ def current_notice(db) -> dict:
 
 def clear_notice(db) -> None:
     from ..store import set_setting
+
     for key in (_NOTICE_KEY, _NOTICE_LEVEL_KEY, _NOTICE_AT_KEY):
         set_setting(db, key, "")

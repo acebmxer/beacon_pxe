@@ -7,6 +7,7 @@ Route tests (test_routes) use the `client` fixture which spins up the app with a
 temporary SQLite database and stubs out the services that write boot config files
 — those are covered by test_ipxe separately.
 """
+
 import os
 import pytest
 from pathlib import Path
@@ -30,6 +31,7 @@ def fresh_tables():
     """Recreate all tables before each test so tests are isolated."""
     from app import models  # noqa: F401 — registers models on Base.metadata
     from app.db import Base
+
     Base.metadata.create_all(bind=_engine)
     yield
     Base.metadata.drop_all(bind=_engine)
@@ -41,6 +43,7 @@ def no_release_discovery(monkeypatch):
     newest builds and the distro's pre-releases; tests show the catalog's own
     list instead. All three are tested with a fake mirror."""
     from app.services import netboot
+
     monkeypatch.setattr(netboot, "_cached_discovery", lambda entry: None)
     monkeypatch.setattr(netboot, "_cached_build", lambda entry, release: None)
     monkeypatch.setattr(netboot, "_cached_prereleases", lambda entry: None)
@@ -92,6 +95,7 @@ def client(tmp_path):
     # the middleware and bootstrap both write to the same temp DB.
     import app.main as app_main
     import app.services.bootstrap as bootstrap_mod
+
     orig_main_sl = app_main.SessionLocal
     orig_bootstrap_sl = bootstrap_mod.SessionLocal
     app_main.SessionLocal = TestSession
@@ -120,6 +124,7 @@ def client(tmp_path):
             s.close()
 
     from app.main import app
+
     app.dependency_overrides[get_db] = override_get_db
 
     with TestClient(app, raise_server_exceptions=True) as c:

@@ -1,8 +1,9 @@
-# Correctness rules only (pyflakes + the pycodestyle error subset). The code is
-# not formatted with ruff, so there is no `ruff format --check` step.
 target-version = "py312"
+line-length = 100
 
 [lint]
+# Correctness rules only: pyflakes + the pycodestyle error subset. Layout is
+# `ruff format`'s job.
 select = ["E4", "E7", "E9", "F"]
 
 [lint.per-file-ignores]

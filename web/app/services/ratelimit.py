@@ -11,6 +11,7 @@ A separate in-memory sliding-window throttle (allow()) is also provided for
 unauthenticated endpoints like /track — those don't need persistence because
 their only effect is skipping a stat write, not blocking access.
 """
+
 from __future__ import annotations
 
 import threading
@@ -22,9 +23,9 @@ from ..models import LoginLockout
 
 # Deliberately generous so a fat-fingered admin isn't locked out, but tight
 # enough to make online brute force impractical against bcrypt.
-_MAX_FAILURES = 5          # failures within the window before lockout
-_WINDOW_SECONDS = 300      # 5 min: failures older than this no longer count
-_LOCKOUT_SECONDS = 900     # 15 min lockout once the window fills
+_MAX_FAILURES = 5  # failures within the window before lockout
+_WINDOW_SECONDS = 300  # 5 min: failures older than this no longer count
+_LOCKOUT_SECONDS = 900  # 15 min lockout once the window fills
 
 
 def retry_after(key: str, db: Session) -> int:
@@ -88,7 +89,6 @@ def allow(key: str, limit: int, window: float = 60.0) -> bool:
         _events[key] = recent
         # Opportunistic cleanup so one-off keys can't grow the dict without bound.
         if len(_events) > 4096:
-            for k in [k for k, v in _events.items()
-                      if not any(now - t < window for t in v)]:
+            for k in [k for k, v in _events.items() if not any(now - t < window for t in v)]:
                 _events.pop(k, None)
         return True

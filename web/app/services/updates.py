@@ -23,6 +23,7 @@ moment the admin updates manually with `docker compose pull && up -d` on the
 host — which is exactly what every failure message here tells them to do — and
 then keeps advertising an update that is already installed.
 """
+
 import json
 import logging
 import os
@@ -122,7 +123,8 @@ def target_channel(db=None) -> str:
 _REPO = "acebmxer/beacon_pxe"
 _RELEASE_RANK = 1 << 62  # beta number of a release: above any real beta
 _VERSION_RE = re.compile(
-    r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", re.ASCII)
+    r"v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?", re.ASCII
+)
 _BETA_RE = re.compile(r"beta\.(\d+)", re.ASCII)
 _MAX_RELEASES_JSON = 2_000_000
 
@@ -156,10 +158,13 @@ def _newest_release(include_betas: bool) -> tuple[Rank, str] | None:
     # `latest` never returns a pre-release; the list does, newest first.
     url += "?per_page=30" if include_betas else "/latest"
     try:
-        req = urllib.request.Request(url, headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "beacon-pxe-update-check",
-        })
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "beacon-pxe-update-check",
+            },
+        )
         with urllib.request.urlopen(req, timeout=15) as r:
             doc = json.loads(r.read(_MAX_RELEASES_JSON))
     except Exception as exc:
@@ -192,7 +197,11 @@ def running_channel() -> str:
     if _running_channel is None:
         ref = _docker(["inspect", _WEB_CONTAINER, "--format", "{{.Config.Image}}"]) or ""
         prefix = f"ghcr.io/{_OWNER}/{_IMAGE}:"
-        _running_channel = ref[len(prefix):] if ref.startswith(prefix) and ref[len(prefix):] else config.BEACON_TAG
+        _running_channel = (
+            ref[len(prefix) :]
+            if ref.startswith(prefix) and ref[len(prefix) :]
+            else config.BEACON_TAG
+        )
     return _running_channel
 
 
@@ -277,10 +286,7 @@ def _ghcr_latest_digest(channel: str) -> str | None:
     update, and must not report "up to date" when nothing was actually checked.
     """
     try:
-        token_url = (
-            f"https://ghcr.io/token"
-            f"?scope=repository:{_OWNER}/{_IMAGE}:pull&service=ghcr.io"
-        )
+        token_url = f"https://ghcr.io/token?scope=repository:{_OWNER}/{_IMAGE}:pull&service=ghcr.io"
         with urllib.request.urlopen(token_url, timeout=15) as r:
             token = json.loads(r.read())["token"]
 
@@ -306,9 +312,7 @@ def _ghcr_latest_digest(channel: str) -> str | None:
 def _docker(args: list[str]) -> str | None:
     """Run a docker CLI command; trimmed stdout, or None on any failure."""
     try:
-        proc = subprocess.run(
-            ["docker"] + args, capture_output=True, text=True, timeout=30
-        )
+        proc = subprocess.run(["docker"] + args, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proc.returncode != 0:
@@ -333,9 +337,7 @@ def _deployed_digests() -> set[str] | None:
     image_id = _docker(["inspect", _WEB_CONTAINER, "--format", "{{.Image}}"])
     if not image_id:
         return None
-    raw = _docker(
-        ["image", "inspect", image_id, "--format", "{{json .RepoDigests}}"]
-    )
+    raw = _docker(["image", "inspect", image_id, "--format", "{{json .RepoDigests}}"])
     if not raw:
         return None
     try:
@@ -343,7 +345,7 @@ def _deployed_digests() -> set[str] | None:
     except ValueError:
         return None
     prefix = f"ghcr.io/{_OWNER}/{_IMAGE}@"
-    digests = {e[len(prefix):] for e in entries if e.startswith(prefix)}
+    digests = {e[len(prefix) :] for e in entries if e.startswith(prefix)}
     return digests or None
 
 
@@ -366,8 +368,9 @@ def check_for_updates() -> bool:
             if include_betas:
                 # :stable holds the latest release and :beta the latest beta,
                 # so the newest release's kind names the tag to move to.
-                set_setting(db, _BETA_TARGET_KEY,
-                            _STABLE_TAG if rank[1] == _RELEASE_RANK else _BETA_TAG)
+                set_setting(
+                    db, _BETA_TARGET_KEY, _STABLE_TAG if rank[1] == _RELEASE_RANK else _BETA_TAG
+                )
             if running is not None:
                 # Only a newer version is an update, as in linux_util_desktop:
                 # a stable build is never offered an older beta, and a beta
@@ -457,8 +460,7 @@ def refresh_available(db) -> None:
     if offered is not None and running is not None and running >= offered:
         set_setting(db, "update_available", "0")
         set_setting(db, _AVAILABLE_VERSION_KEY, "")
-        log.info("Running version now matches the offered update; "
-                 "clearing stale update flag")
+        log.info("Running version now matches the offered update; clearing stale update flag")
         return
     remote = get_setting(db, "update_remote_digest", "")
     if not remote:
@@ -467,8 +469,7 @@ def refresh_available(db) -> None:
     if deployed is not None and remote in deployed:
         set_setting(db, "update_available", "0")
         set_setting(db, "update_known_digest", remote)
-        log.info("Deployed image now matches the last checked digest; "
-                 "clearing stale update flag")
+        log.info("Deployed image now matches the last checked digest; clearing stale update flag")
 
 
 def _spawn_recreator(image: str, project_dir: str, channel: str) -> str | None:
@@ -492,24 +493,36 @@ def _spawn_recreator(image: str, project_dir: str, channel: str) -> str | None:
     # The previous run's exited container is expected here — no --rm below, so
     # its exit code and logs stay inspectable after it finishes. Clear it now
     # or `docker run --name` fails.
-    subprocess.run(["docker", "rm", "-f", _UPDATER_NAME],
-                   capture_output=True, text=True, timeout=30)
+    subprocess.run(
+        ["docker", "rm", "-f", _UPDATER_NAME], capture_output=True, text=True, timeout=30
+    )
 
     launch = subprocess.run(
         [
-            "docker", "run", "--detach",
-            "--name", _UPDATER_NAME,
-            "-v", "/var/run/docker.sock:/var/run/docker.sock",
-            "-v", f"{project_dir}:{project_dir}",
-            "-w", project_dir,
+            "docker",
+            "run",
+            "--detach",
+            "--name",
+            _UPDATER_NAME,
+            "-v",
+            "/var/run/docker.sock:/var/run/docker.sock",
+            "-v",
+            f"{project_dir}:{project_dir}",
+            "-w",
+            project_dir,
             # Beats the tag in .env, so the beta switch in Settings decides the
             # channel the stack is recreated on.
-            "-e", f"BEACON_TAG={channel}",
+            "-e",
+            f"BEACON_TAG={channel}",
             image,
             # --remove-orphans only touches containers labelled with this
             # compose project; this container carries no such label, so it
             # cannot delete itself out from under the recreation.
-            "docker", "compose", "up", "-d", "--remove-orphans",
+            "docker",
+            "compose",
+            "up",
+            "-d",
+            "--remove-orphans",
         ],
         capture_output=True,
         text=True,
@@ -655,7 +668,9 @@ def run_update() -> None:
             try:
                 wait = subprocess.run(
                     ["docker", "wait", _UPDATER_NAME],
-                    capture_output=True, text=True, timeout=_RECREATE_TIMEOUT,
+                    capture_output=True,
+                    text=True,
+                    timeout=_RECREATE_TIMEOUT,
                 )
             except subprocess.TimeoutExpired:
                 _set_result(
@@ -671,8 +686,9 @@ def run_update() -> None:
             if wait.returncode == 0 and code == "0":
                 # docker wait guarantees it has exited, so this rm cannot kill
                 # a recreation in progress.
-                subprocess.run(["docker", "rm", _UPDATER_NAME],
-                               capture_output=True, text=True, timeout=30)
+                subprocess.run(
+                    ["docker", "rm", _UPDATER_NAME], capture_output=True, text=True, timeout=30
+                )
                 set_setting(db, "update_available", "0")
                 set_setting(db, "update_in_progress", "0")
                 _set_result(db, "success")
@@ -680,7 +696,9 @@ def run_update() -> None:
             else:
                 logs = subprocess.run(
                     ["docker", "logs", "--tail", "5", _UPDATER_NAME],
-                    capture_output=True, text=True, timeout=30,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
                 )
                 detail = ((logs.stderr or "") + (logs.stdout or "")).strip()
                 detail = detail or f"updater exit code {code or wait.returncode}"

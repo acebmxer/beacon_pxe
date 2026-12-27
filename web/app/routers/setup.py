@@ -1,4 +1,5 @@
 """First-run setup wizard (admin-only, shown until completed)."""
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -13,22 +14,29 @@ from ..services import images as image_svc
 router = APIRouter()
 
 WIZARD_KEYS = {
-    "server_ip", "boot_interface", "dhcp_mode", "dhcp_range_start",
-    "dhcp_range_end", "dhcp_subnet_mask", "dhcp_gateway", "dhcp_dns",
+    "server_ip",
+    "boot_interface",
+    "dhcp_mode",
+    "dhcp_range_start",
+    "dhcp_range_end",
+    "dhcp_subnet_mask",
+    "dhcp_gateway",
+    "dhcp_dns",
     "menu_title",
 }
 
 
 @router.get("/setup")
-def setup_page(request: Request, user: User = Depends(require_admin),
-               db: Session = Depends(get_db)):
-    return render(request, db, "setup.html", settings=all_settings(db),
-                  hide_chrome=True)
+def setup_page(
+    request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    return render(request, db, "setup.html", settings=all_settings(db), hide_chrome=True)
 
 
 @router.post("/setup")
-async def setup_save(request: Request, user: User = Depends(require_admin),
-                     db: Session = Depends(get_db)):
+async def setup_save(
+    request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
     form = await request.form()
     for key in WIZARD_KEYS:
         if key in form:

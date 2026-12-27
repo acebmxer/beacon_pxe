@@ -1,4 +1,5 @@
 """Beta update switch: which tag updates target, and what compose is told."""
+
 import subprocess
 
 import pytest
@@ -15,6 +16,7 @@ from app.store import get_setting
 def updates(monkeypatch):
     monkeypatch.setattr(app_config, "BEACON_TAG", "stable")
     from app.services import updates
+
     return updates
 
 
@@ -92,8 +94,9 @@ def github(db, updates, monkeypatch):
 
     monkeypatch.setattr(updates, "SessionLocal", lambda: db)
     monkeypatch.setattr(db, "close", lambda: None)
-    state: dict = {"releases": [_release("v0.8.0"), _release("v0.8.0-beta.6"),
-                                _release("v0.8.0-beta.5")]}
+    state: dict = {
+        "releases": [_release("v0.8.0"), _release("v0.8.0-beta.6"), _release("v0.8.0-beta.5")]
+    }
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -103,8 +106,11 @@ def github(db, updates, monkeypatch):
         return io.BytesIO(json.dumps(body).encode())
 
     monkeypatch.setattr(updates.urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(updates, "_ghcr_latest_digest",
-                        lambda ch: {"stable": _STABLE_080, "beta": _BETA_080_6}.get(ch))
+    monkeypatch.setattr(
+        updates,
+        "_ghcr_latest_digest",
+        lambda ch: {"stable": _STABLE_080, "beta": _BETA_080_6}.get(ch),
+    )
 
     def running(version, digest):
         monkeypatch.setattr(app_config, "BEACON_VERSION", version)

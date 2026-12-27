@@ -1,4 +1,5 @@
 """Dashboard / home with a status overview and live system stats."""
+
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -16,17 +17,20 @@ router = APIRouter()
 
 
 @router.get("/")
-def dashboard(request: Request, user: User = Depends(require_user),
-              db: Session = Depends(get_db)):
+def dashboard(request: Request, user: User = Depends(require_user), db: Session = Depends(get_db)):
     settings = all_settings(db)
     total = db.scalar(select(func.count(Image.id))) or 0
     ready = db.scalar(select(func.count(Image.id)).where(Image.status == "ready")) or 0
     users = db.scalar(select(func.count(User.id))) or 0
-    return render(request, db, "dashboard.html",
-                  active="dashboard",
-                  settings=settings,
-                  stats_reset=request.query_params.get("reset") == "1",
-                  stats={"images": total, "ready": ready, "users": users})
+    return render(
+        request,
+        db,
+        "dashboard.html",
+        active="dashboard",
+        settings=settings,
+        stats_reset=request.query_params.get("reset") == "1",
+        stats={"images": total, "ready": ready, "users": users},
+    )
 
 
 @router.get("/api/stats")
@@ -51,17 +55,17 @@ def stats(user: User = Depends(require_user), db: Session = Depends(get_db)):
     # Menu loads (no image chosen) -- the only record of a client behind an
     # external DHCP server until it picks an image.
     boot_events += db.execute(
-        select(SeenClient.mac, SeenClient.ip, SeenClient.last_seen)
-        .where(SeenClient.last_seen >= since)
+        select(SeenClient.mac, SeenClient.ip, SeenClient.last_seen).where(
+            SeenClient.last_seen >= since
+        )
     ).all()
     rows = clients.recent(boot_events=boot_events)
 
     total_deploys = db.scalar(select(func.count(BootEvent.id))) or 0
     # Distinct clients ever served (by MAC; ignore events that recorded no MAC).
-    clients_served = db.scalar(
-        select(func.count(func.distinct(BootEvent.mac)))
-        .where(BootEvent.mac != "")
-    ) or 0
+    clients_served = (
+        db.scalar(select(func.count(func.distinct(BootEvent.mac))).where(BootEvent.mac != "")) or 0
+    )
     top_images = [
         {"name": name, "count": count}
         for name, count in db.execute(
@@ -69,8 +73,7 @@ def stats(user: User = Depends(require_user), db: Session = Depends(get_db)):
             .group_by(BootEvent.image_name)
             # Ties go to the most recently booted, so a new image is not cut
             # from the list in favour of an old one with the same count.
-            .order_by(func.count(BootEvent.id).desc(),
-                      func.max(BootEvent.created_at).desc())
+            .order_by(func.count(BootEvent.id).desc(), func.max(BootEvent.created_at).desc())
             .limit(5)
         ).all()
     ]
@@ -126,8 +129,9 @@ def boot_events(
 
 
 @router.post("/stats/reset")
-def reset_stats(request: Request, user: User = Depends(require_admin),
-                db: Session = Depends(get_db)):
+def reset_stats(
+    request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
     """Clear all-time deployment stats (clients served, total deploys, top images).
 
     These derive entirely from BootEvent rows, so dropping them resets the

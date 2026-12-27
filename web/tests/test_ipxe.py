@@ -1,4 +1,5 @@
 """Tests for services.ipxe — boot menu script generation."""
+
 import pytest
 from unittest.mock import patch
 from sqlalchemy.orm import Session
@@ -86,32 +87,33 @@ class TestRenderWithImages:
         assert "os/7/initrd" in text
 
     def test_windows_wimboot_in_label(self, db):
-        img = _add_image(db, os_family="windows",
-                         kernel_path="os/2/bootmgr",
-                         initrd_path="os/2/boot.wim")
+        img = _add_image(
+            db, os_family="windows", kernel_path="os/2/bootmgr", initrd_path="os/2/boot.wim"
+        )
         text = ipxe.render(db)
         assert "wimboot" in text
 
     def test_xcpng_grub_chain(self, db):
-        img = _add_image(db, os_family="xcpng",
-                         kernel_path="os/3/vmlinuz",
-                         initrd_path="os/3/install.img")
+        img = _add_image(
+            db, os_family="xcpng", kernel_path="os/3/vmlinuz", initrd_path="os/3/install.img"
+        )
         text = ipxe.render(db)
         assert "chain" in text
         assert "bootx64.efi" in text
 
     def test_reactos_sanboots_the_whole_iso(self, db):
-        img = _add_image(db, os_family="reactos", filename="LiberNT10.0-045.iso",
-                         kernel_path="", initrd_path="")
+        img = _add_image(
+            db, os_family="reactos", filename="LiberNT10.0-045.iso", kernel_path="", initrd_path=""
+        )
         text = ipxe.render(db)
-        assert ("sanboot ${boot-url}/images/LiberNT10.0-045.iso || goto start"
-                in text)
+        assert "sanboot ${boot-url}/images/LiberNT10.0-045.iso || goto start" in text
         assert "kernel ${boot-url}/ " not in text
 
     def test_reactos_file_name_cannot_break_the_command(self, db):
         # A restored backup can carry any file name.
-        _add_image(db, os_family="reactos", filename="../a b;${x}#.iso",
-                   kernel_path="", initrd_path="")
+        _add_image(
+            db, os_family="reactos", filename="../a b;${x}#.iso", kernel_path="", initrd_path=""
+        )
         text = ipxe.render(db)
         assert "sanboot ${boot-url}/images/a%20b%3B%24%7Bx%7D%23.iso || goto start" in text
 

@@ -34,6 +34,7 @@ From the `web/` folder, with Python 3.12:
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt ruff
 ruff check .
+ruff format .
 python -m pytest -ra
 ```
 

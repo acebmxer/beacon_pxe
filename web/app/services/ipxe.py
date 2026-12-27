@@ -5,6 +5,7 @@ scheme or background is applied.  The iPXE binaries are built without
 CONSOLE_FRAMEBUFFER (see dnsmasq/Dockerfile) so the menu runs in plain VGA text
 mode, where the arrow keys decode correctly for navigating the choices.
 """
+
 import logging
 from pathlib import Path
 from urllib.parse import quote
@@ -124,9 +125,11 @@ def _track(tag: str, img: Image, base_url: str) -> str:
     over the same single boot-url the client already uses for everything else.
     """
     url = f"{base_url}/track/{img.id}?mac=${{net0/mac}}&ip=${{net0/ip}}"
-    return (f"imgfetch --name track {url} || goto {tag}_boot\n"
-            f"imgfree track || goto {tag}_boot\n"
-            f":{tag}_boot\n")
+    return (
+        f"imgfetch --name track {url} || goto {tag}_boot\n"
+        f"imgfree track || goto {tag}_boot\n"
+        f":{tag}_boot\n"
+    )
 
 
 def _xcpng_label(tag: str, img: Image, base_url: str, args: str) -> str:
@@ -162,9 +165,7 @@ def _windows_label(tag: str, img: Image, base_url: str) -> str:
     """
     img_dir = _ipxe_safe(img.kernel_path, allow_settings=True).rsplit("/", 1)[0]  # os/<id>
     return (
-        f":{tag}\n"
-        + _track(tag, img, base_url)
-        + f"echo Booting {_text(img.name)} (Windows) ...\n"
+        f":{tag}\n" + _track(tag, img, base_url) + f"echo Booting {_text(img.name)} (Windows) ...\n"
         f"kernel {base_url}/wimboot || goto start\n"
         f"initrd {base_url}/{img_dir}/bootmgr   bootmgr  || goto start\n"
         f"initrd {base_url}/{img_dir}/bcd       BCD      || goto start\n"
@@ -213,9 +214,7 @@ def _image_entries(images: list[Image]) -> tuple[str, str]:
         kernel = f"{base_url}/{_ipxe_safe(img.kernel_path, allow_settings=True)}"
         initrd = f"{base_url}/{_ipxe_safe(img.initrd_path, allow_settings=True)}"
         labels.append(
-            f":{tag}\n"
-            + _track(tag, img, base_url)
-            + f"echo Booting {_text(img.name)} ...\n"
+            f":{tag}\n" + _track(tag, img, base_url) + f"echo Booting {_text(img.name)} ...\n"
             f"kernel {kernel} {args} || goto start\n"
             f"initrd {initrd} || goto start\n"
             f"boot || goto start\n"
@@ -229,11 +228,15 @@ def render(db: Session) -> str:
     title = settings.get("menu_title", "Beacon")
 
     # Sort by explicit display_order (NULLs last), then alphabetically.
-    images = db.execute(
-        select(Image).where(Image.status == "ready", Image.enabled == 1)
-        .order_by(Image.display_order.is_(None), Image.display_order,
-                  func.lower(Image.name))
-    ).scalars().all()
+    images = (
+        db.execute(
+            select(Image)
+            .where(Image.status == "ready", Image.enabled == 1)
+            .order_by(Image.display_order.is_(None), Image.display_order, func.lower(Image.name))
+        )
+        .scalars()
+        .all()
+    )
 
     items, labels = _image_entries(images)
     if not items:
@@ -260,20 +263,13 @@ def render(db: Session) -> str:
             timeout_secs = 30
 
     if timeout_secs > 0:
-        footer = _MENU_FOOTER_TIMEOUT.replace(
-            "{default}", default).replace(
-            "{timeout_ms}", str(timeout_secs * 1000))
+        footer = _MENU_FOOTER_TIMEOUT.replace("{default}", default).replace(
+            "{timeout_ms}", str(timeout_secs * 1000)
+        )
     else:
         footer = _MENU_FOOTER_NO_TIMEOUT.replace("{default}", default)
 
-    text = (
-        _header(server_ip, title)
-        + MENU_TOP
-        + items + "\n"
-        + footer
-        + "\n"
-        + labels
-    )
+    text = _header(server_ip, title) + MENU_TOP + items + "\n" + footer + "\n" + labels
 
     out = config.BOOTROOT_DIR / "boot.ipxe"
     out.write_text(text)

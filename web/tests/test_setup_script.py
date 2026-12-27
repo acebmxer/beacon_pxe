@@ -4,6 +4,7 @@ Runs the real script in a scratch copy of the repo root with `docker` and `ip`
 replaced by stubs, so nothing is pulled or started. Skipped where the script
 isn't present (the production image copies only web/).
 """
+
 import os
 import shutil
 import stat
@@ -55,7 +56,11 @@ def test_fresh_install_completes_with_generated_secrets(scratch):
         (root / ".env").unlink(missing_ok=True)
         result = subprocess.run(
             ["bash", str(root / "setup.sh")],
-            cwd=root, env=env, capture_output=True, text=True, timeout=60,
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         values = _env_values(root / ".env")
@@ -69,7 +74,11 @@ def test_env_is_readable_by_owner_only(scratch):
     root, env = scratch
     subprocess.run(
         ["bash", str(root / "setup.sh")],
-        cwd=root, env=env, capture_output=True, text=True, timeout=60,
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     mode = stat.S_IMODE((root / ".env").stat().st_mode)
     assert mode == 0o600

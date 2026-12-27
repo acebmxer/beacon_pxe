@@ -1,4 +1,5 @@
 """Generate dnsmasq.conf from current settings (proxyDHCP or full DHCP)."""
+
 from sqlalchemy.orm import Session
 
 from .. import config
@@ -32,11 +33,7 @@ def _tftp_block() -> str:
     driving the boot (next-server/filename set there), TFTP is the only thing
     this box needs to provide, so disabling DHCP must not disable TFTP too.
     """
-    return (
-        "# --- TFTP: serves the iPXE binaries ---\n"
-        "enable-tftp\n"
-        "tftp-root=/tftp"
-    )
+    return "# --- TFTP: serves the iPXE binaries ---\nenable-tftp\ntftp-root=/tftp"
 
 
 def _boot_block(server_ip: str, tftp_enabled: bool) -> str:
@@ -51,10 +48,10 @@ def _boot_block(server_ip: str, tftp_enabled: bool) -> str:
     if tftp_enabled:
         lines += [
             "# Raw firmware (not yet iPXE): chainload the matching iPXE binary.",
-            "pxe-prompt=\"Loading iPXE...\",1",
-            "pxe-service=tag:!ipxe,x86PC,\"iPXE (BIOS)\",undionly.kpxe",
-            "pxe-service=tag:!ipxe,X86-64_EFI,\"iPXE (UEFI)\",ipxe.efi",
-            "pxe-service=tag:!ipxe,BC_EFI,\"iPXE (UEFI)\",ipxe.efi",
+            'pxe-prompt="Loading iPXE...",1',
+            'pxe-service=tag:!ipxe,x86PC,"iPXE (BIOS)",undionly.kpxe',
+            'pxe-service=tag:!ipxe,X86-64_EFI,"iPXE (UEFI)",ipxe.efi',
+            'pxe-service=tag:!ipxe,BC_EFI,"iPXE (UEFI)",ipxe.efi',
             "",
         ]
     # Once iPXE is running, chain it to the single HTTP menu. The embedded
@@ -69,8 +66,7 @@ def _boot_block(server_ip: str, tftp_enabled: bool) -> str:
 def build_config(settings: dict) -> str:
     # The forms strip newlines before saving, but a restored backup's settings
     # arrive unchecked, and a newline here is a whole extra dnsmasq directive.
-    settings = {k: strip_control_chars(v) if isinstance(v, str) else v
-                for k, v in settings.items()}
+    settings = {k: strip_control_chars(v) if isinstance(v, str) else v for k, v in settings.items()}
     server_ip = settings.get("server_ip", "")
     iface = settings.get("boot_interface", "eth0")
     dhcp_on = settings.get("svc_dhcp", "1") == "1"

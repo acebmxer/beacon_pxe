@@ -9,6 +9,7 @@ docker-compose.yml); we read the tail of that file here.
 We don't keep a daemon tailing the file -- the dashboard polls, and parsing the
 last slice of a log on each poll is cheap and stateless.
 """
+
 from __future__ import annotations
 
 import re
@@ -28,11 +29,11 @@ _TAIL_BYTES = 256 * 1024
 # "PXEClient" as 50:58:45:...) or "option: 97 client-machine-id" (a GUID) --
 # both look like a MAC to a naive regex and would invent phantom clients.
 _CLIENT_MAC_RE = re.compile(
-    r"\b(?:PXE|DHCP[A-Z]+)\([^)]*\)\s+([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b")
+    r"\b(?:PXE|DHCP[A-Z]+)\([^)]*\)\s+([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b"
+)
 # A client IP from a real DHCP assignment (full-DHCP mode):
 #   "<txid> DHCPACK(eth0) 192.168.1.50 aa:bb:.."  -- proxyDHCP never assigns one.
-_CLIENT_IP_RE = re.compile(
-    r"\bDHCP(?:ACK|OFFER|REQUEST)\([^)]*\)\s+(\d{1,3}(?:\.\d{1,3}){3})\b")
+_CLIENT_IP_RE = re.compile(r"\bDHCP(?:ACK|OFFER|REQUEST)\([^)]*\)\s+(\d{1,3}(?:\.\d{1,3}){3})\b")
 _NAME_RE = re.compile(r"client provides name:?\s*(\S+)")
 # Syslog-style timestamp dnsmasq emits, e.g. "Jun 20 14:03:11".
 _TS_RE = re.compile(r"^(\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2})")
@@ -87,7 +88,7 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
             fh.seek(max(0, size - _TAIL_BYTES))
             text = fh.read().decode("utf-8", "replace")
     except FileNotFoundError:
-        text = ""       # no log yet: boot events / menu loads can still fill rows
+        text = ""  # no log yet: boot events / menu loads can still fill rows
 
     # dnsmasq logs one client request as several lines sharing a transaction id;
     # the MAC appears on some lines, the hostname / arch / boot file on others.
@@ -96,8 +97,8 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
     # dnsmasq reuses small transaction ids over time, so a bucket holds only the
     # currently-open transaction for an id; when a line shows a different MAC for
     # that id we've rolled over to a new request and flush the old bucket first.
-    open_tx: dict[str, dict] = {}        # txid -> in-progress record
-    closed: list[dict] = []              # finished records, MAC attached
+    open_tx: dict[str, dict] = {}  # txid -> in-progress record
+    closed: list[dict] = []  # finished records, MAC attached
 
     def _flush(txid: str):
         rec = open_tx.pop(txid, None)
@@ -117,8 +118,13 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
             _flush(txid)
             rec = None
         if rec is None:
-            rec = open_tx[txid] = {"mac": None, "ip": "", "hostname": "",
-                                   "firmware": "", "last_seen": None}
+            rec = open_tx[txid] = {
+                "mac": None,
+                "ip": "",
+                "hostname": "",
+                "firmware": "",
+                "last_seen": None,
+            }
 
         if mac:
             rec["mac"] = mac
@@ -146,10 +152,16 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
     clients: dict[str, dict] = {}
     for t in closed:
         mac = t["mac"]
-        c = clients.setdefault(mac, {
-            "mac": mac, "ip": "", "hostname": "", "firmware": "",
-            "last_seen": None,
-        })
+        c = clients.setdefault(
+            mac,
+            {
+                "mac": mac,
+                "ip": "",
+                "hostname": "",
+                "firmware": "",
+                "last_seen": None,
+            },
+        )
         # Newer transactions win for scalar fields; older ones backfill blanks.
         if t["last_seen"] and (c["last_seen"] is None or t["last_seen"] >= c["last_seen"]):
             c["last_seen"] = t["last_seen"]
@@ -163,16 +175,22 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
 
     # Fold in BootEvent rows so proxyDHCP re-boots (TFTP-only in the log) still
     # refresh the row, and clients whose log lines aged out of the tail reappear.
-    for mac, ip, when in (boot_events or ()):
+    for mac, ip, when in boot_events or ():
         if not mac or when is None:
             continue
         mac = mac.lower()
-        if when.tzinfo is not None:            # stored UTC; compare naive-to-naive
+        if when.tzinfo is not None:  # stored UTC; compare naive-to-naive
             when = when.astimezone(timezone.utc).replace(tzinfo=None)
-        c = clients.setdefault(mac, {
-            "mac": mac, "ip": "", "hostname": "", "firmware": "",
-            "last_seen": None,
-        })
+        c = clients.setdefault(
+            mac,
+            {
+                "mac": mac,
+                "ip": "",
+                "hostname": "",
+                "firmware": "",
+                "last_seen": None,
+            },
+        )
         if c["last_seen"] is None or when >= c["last_seen"]:
             c["last_seen"] = when
             if ip:

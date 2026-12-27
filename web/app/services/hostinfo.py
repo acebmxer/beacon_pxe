@@ -15,6 +15,7 @@ readable. Callers must treat empty as "cannot verify" and fall back to trusting
 the value -- never as "nothing matched", which would reject every value on a
 host whose /proc simply isn't visible.
 """
+
 from __future__ import annotations
 
 import os

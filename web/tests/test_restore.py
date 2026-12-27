@@ -6,6 +6,7 @@ route tests drive the upload -> preview -> apply flow through the app, with the
 container restart stubbed out — the restart is the one step that can't run
 inside a test.
 """
+
 import sqlite3
 
 import pytest
@@ -26,21 +27,27 @@ def _make_backup(path, settings=None, users=None, images=None):
     """Write a minimal but structurally valid Beacon backup."""
     conn = sqlite3.connect(path)
     with conn:
-        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, "
-                     "username TEXT, password_hash TEXT, role TEXT)")
+        conn.execute(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, "
+            "username TEXT, password_hash TEXT, role TEXT)"
+        )
         conn.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
-        conn.execute("CREATE TABLE images (id INTEGER PRIMARY KEY, name TEXT, "
-                     "filename TEXT, status TEXT)")
+        conn.execute(
+            "CREATE TABLE images (id INTEGER PRIMARY KEY, name TEXT, filename TEXT, status TEXT)"
+        )
         conn.execute("CREATE TABLE boot_events (id INTEGER PRIMARY KEY)")
-        for name, role in (users or [("admin", "admin")]):
-            conn.execute("INSERT INTO users (username, password_hash, role) "
-                         "VALUES (?, ?, ?)", (name, "x", role))
+        for name, role in users or [("admin", "admin")]:
+            conn.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                (name, "x", role),
+            )
         for key, value in (settings or {}).items():
-            conn.execute("INSERT INTO settings (key, value) VALUES (?, ?)",
-                         (key, value))
-        for name, filename, status in (images or []):
-            conn.execute("INSERT INTO images (name, filename, status) "
-                         "VALUES (?, ?, ?)", (name, filename, status))
+            conn.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
+        for name, filename, status in images or []:
+            conn.execute(
+                "INSERT INTO images (name, filename, status) VALUES (?, ?, ?)",
+                (name, filename, status),
+            )
     conn.close()
     return path
 
@@ -90,7 +97,7 @@ def test_rejects_truncated_download(tmp_path):
     """A half-transferred file opens fine and only fails on a real read."""
     path = _make_backup(tmp_path / "b.db", settings={"theme": "light"})
     data = path.read_bytes()
-    path.write_bytes(data[:len(data) // 2])
+    path.write_bytes(data[: len(data) // 2])
     with pytest.raises(restore.RestoreError):
         restore.inspect_backup(path)
 
@@ -106,8 +113,7 @@ def test_reads_a_valid_backup(tmp_path):
     assert info["admins"] == ["admin"]
     assert info["usernames"] == ["admin", "bob"]
     assert info["settings"]["menu_title"] == "Lab PXE"
-    assert info["images"] == [{"name": "Ubuntu", "filename": "ubuntu.iso",
-                               "status": "ready"}]
+    assert info["images"] == [{"name": "Ubuntu", "filename": "ubuntu.iso", "status": "ready"}]
 
 
 # ---------------------------------------------------------------------------
@@ -164,8 +170,12 @@ def test_preview_reports_differences_without_touching_anything(db, tmp_path, fak
 
     path = _make_backup(
         tmp_path / "b.db",
-        settings={"menu_title": "New title", "server_ip": "10.0.0.5",
-                  "boot_interface": "enp1s0", "dhcp_range_start": "10.9.9.10"},
+        settings={
+            "menu_title": "New title",
+            "server_ip": "10.0.0.5",
+            "boot_interface": "enp1s0",
+            "dhcp_range_start": "10.9.9.10",
+        },
         users=[("admin", "admin"), ("newuser", "user")],
     )
     before = path.read_bytes()
@@ -174,8 +184,9 @@ def test_preview_reports_differences_without_touching_anything(db, tmp_path, fak
     assert path.read_bytes() == before, "preview must not modify the upload"
 
     titles = [r for r in preview["settings"] if r["key"] == "menu_title"]
-    assert titles == [{"key": "menu_title", "current": "Old title",
-                       "incoming": "New title", "action": "restore"}]
+    assert titles == [
+        {"key": "menu_title", "current": "Old title", "incoming": "New title", "action": "restore"}
+    ]
 
     host = {r["key"]: r for r in preview["host"]}
     assert host["server_ip"]["action"] == "restore"
@@ -191,9 +202,9 @@ def test_preview_omits_deployment_bookkeeping(db, tmp_path, fake_host):
     """update_* describes the deployment restoring, not the one backed up."""
     db.add(User(username="admin", password_hash="x", role="admin"))
     db.commit()
-    path = _make_backup(tmp_path / "b.db",
-                        settings={"update_in_progress": "1",
-                                  "update_known_digest": "sha256:old"})
+    path = _make_backup(
+        tmp_path / "b.db", settings={"update_in_progress": "1", "update_known_digest": "sha256:old"}
+    )
     preview = restore.build_preview(db, path)
     assert not [r for r in preview["settings"] if r["key"].startswith("update_")]
 
@@ -202,7 +213,8 @@ def test_preview_omits_deployment_bookkeeping(db, tmp_path, fake_host):
 # Apply
 # ---------------------------------------------------------------------------
 def test_apply_swaps_the_file_and_keeps_rejected_host_settings(
-        db, tmp_path, monkeypatch, fake_host):
+    db, tmp_path, monkeypatch, fake_host
+):
     live = tmp_path / "pxe.db"
     _make_backup(live, settings={"boot_interface": "eno1", "theme": "dark"})
     monkeypatch.setattr(app_config, "DB_PATH", live)
@@ -214,8 +226,7 @@ def test_apply_swaps_the_file_and_keeps_rejected_host_settings(
 
     staged = _make_backup(
         tmp_path / "staged.db",
-        settings={"boot_interface": "enp1s0", "theme": "light",
-                  "update_in_progress": "1"},
+        settings={"boot_interface": "enp1s0", "theme": "light", "update_in_progress": "1"},
     )
     result = restore.apply(db, staged)
 
@@ -237,7 +248,8 @@ def test_apply_swaps_the_file_and_keeps_rejected_host_settings(
 
 
 def test_apply_leaves_no_notice_warning_when_host_settings_match(
-        db, tmp_path, monkeypatch, fake_host):
+    db, tmp_path, monkeypatch, fake_host
+):
     live = tmp_path / "pxe.db"
     _make_backup(live)
     monkeypatch.setattr(app_config, "DB_PATH", live)
@@ -246,9 +258,9 @@ def test_apply_leaves_no_notice_warning_when_host_settings_match(
     db.add(User(username="admin", password_hash="x", role="admin"))
     db.commit()
 
-    staged = _make_backup(tmp_path / "staged.db",
-                          settings={"boot_interface": "eno1",
-                                    "server_ip": "10.0.0.5"})
+    staged = _make_backup(
+        tmp_path / "staged.db", settings={"boot_interface": "eno1", "server_ip": "10.0.0.5"}
+    )
     result = restore.apply(db, staged)
     assert result["kept"] == {}
     assert result["level"] == "ok"
@@ -264,15 +276,19 @@ def _login(client: TestClient):
             select(User).where(User.username == "testadmin")
         ).scalar_one_or_none()
         if not existing:
-            session.add(User(username="testadmin",
-                             password_hash=hash_password("AdminPass123!"),
-                             role="admin", session_epoch=0))
+            session.add(
+                User(
+                    username="testadmin",
+                    password_hash=hash_password("AdminPass123!"),
+                    role="admin",
+                    session_epoch=0,
+                )
+            )
             session.merge(Setting(key="setup_complete", value="1"))
             session.commit()
     finally:
         session.close()
-    client.post("/login", data={"username": "testadmin",
-                                "password": "AdminPass123!"})
+    client.post("/login", data={"username": "testadmin", "password": "AdminPass123!"})
 
 
 @pytest.fixture
@@ -285,8 +301,9 @@ def staged_in_tmp(tmp_path, monkeypatch):
 
 def test_preview_route_rejects_a_file_that_is_not_a_backup(client, staged_in_tmp):
     _login(client)
-    r = client.post("/api/restore/preview",
-                    files={"file": ("notes.txt", b"hello there", "text/plain")})
+    r = client.post(
+        "/api/restore/preview", files={"file": ("notes.txt", b"hello there", "text/plain")}
+    )
     assert r.status_code == 400
     assert "not a SQLite database" in r.json()["error"]
     # A rejected upload must not be left staged for a later apply to pick up.
@@ -294,15 +311,16 @@ def test_preview_route_rejects_a_file_that_is_not_a_backup(client, staged_in_tmp
 
 
 def test_preview_route_returns_a_token_and_apply_requires_it(
-        client, staged_in_tmp, tmp_path, monkeypatch, fake_host):
+    client, staged_in_tmp, tmp_path, monkeypatch, fake_host
+):
     _login(client)
     monkeypatch.setattr(restore, "docker_available", lambda: True)
 
-    backup = _make_backup(tmp_path / "upload.db",
-                          settings={"menu_title": "Restored"})
-    r = client.post("/api/restore/preview",
-                    files={"file": ("beacon-backup.db", backup.read_bytes(),
-                                    "application/octet-stream")})
+    backup = _make_backup(tmp_path / "upload.db", settings={"menu_title": "Restored"})
+    r = client.post(
+        "/api/restore/preview",
+        files={"file": ("beacon-backup.db", backup.read_bytes(), "application/octet-stream")},
+    )
     assert r.status_code == 200
     preview = r.json()
     assert preview["token"]
@@ -315,18 +333,18 @@ def test_preview_route_returns_a_token_and_apply_requires_it(
 
 
 def test_apply_route_restores_and_asks_for_a_restart(
-        client, staged_in_tmp, tmp_path, monkeypatch, fake_host):
+    client, staged_in_tmp, tmp_path, monkeypatch, fake_host
+):
     _login(client)
     monkeypatch.setattr(restore, "docker_available", lambda: True)
     restarted = []
     monkeypatch.setattr(restore, "restart_self", lambda: restarted.append(True))
 
-    backup = _make_backup(tmp_path / "upload.db",
-                          settings={"menu_title": "Restored"})
+    backup = _make_backup(tmp_path / "upload.db", settings={"menu_title": "Restored"})
     preview = client.post(
         "/api/restore/preview",
-        files={"file": ("beacon-backup.db", backup.read_bytes(),
-                        "application/octet-stream")}).json()
+        files={"file": ("beacon-backup.db", backup.read_bytes(), "application/octet-stream")},
+    ).json()
 
     r = client.post("/api/restore/apply", data={"token": preview["token"]})
     assert r.status_code == 200
@@ -348,6 +366,5 @@ def test_apply_route_without_a_staged_file(client, staged_in_tmp):
 
 def test_restore_routes_require_admin(client, staged_in_tmp):
     """Unauthenticated callers are bounced, not served a restore."""
-    r = client.post("/api/restore/apply", data={"token": "abc"},
-                    follow_redirects=False)
+    r = client.post("/api/restore/apply", data={"token": "abc"}, follow_redirects=False)
     assert r.status_code in (302, 303, 307)

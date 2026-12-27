@@ -10,6 +10,7 @@ menu pings us with `|| goto ...` so a failure never blocks a client from booting
 We always return a trivially-valid iPXE script and HTTP 200 — even when we skip
 recording, so throttling or a bad id never stops a boot.
 """
+
 import logging
 import random
 import re
@@ -36,7 +37,7 @@ _OK = PlainTextResponse("#!ipxe\nexit 0\n", media_type="text/plain")
 # is never throttled, while a flood is capped. The row cap bounds total on-disk
 # growth regardless of source; it is generous enough that ordinary all-time
 # stats are untouched and only an extreme volume trims the oldest events.
-_RATE_LIMIT = 120          # recorded events per client IP per minute
+_RATE_LIMIT = 120  # recorded events per client IP per minute
 _RATE_WINDOW = 60.0
 _MAX_ROWS = 200_000
 _PRUNE_PROBABILITY = 0.02  # amortise the cap check across inserts
@@ -52,8 +53,7 @@ _MAX_SEEN = 10_000
 def _prune(db: Session) -> None:
     """Trim boot_events back to the newest _MAX_ROWS rows (oldest ids go first)."""
     keep = select(BootEvent.id).order_by(BootEvent.id.desc()).limit(_MAX_ROWS)
-    db.query(BootEvent).filter(~BootEvent.id.in_(keep)).delete(
-        synchronize_session=False)
+    db.query(BootEvent).filter(~BootEvent.id.in_(keep)).delete(synchronize_session=False)
     db.commit()
 
 
@@ -70,8 +70,9 @@ def track_menu(request: Request):
         return _OK
     ip = (request.query_params.get("ip") or "").strip()
     if ip in ("", "0.0.0.0"):
-        ip = (request.headers.get("x-real-ip")
-              or (request.client.host if request.client else "")).strip()
+        ip = (
+            request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+        ).strip()
     db: Session = SessionLocal()
     try:
         row = db.get(SeenClient, mac)
@@ -80,13 +81,12 @@ def track_menu(request: Request):
             row.last_seen = datetime.now(timezone.utc)
         else:
             if (db.scalar(select(func.count(SeenClient.mac))) or 0) >= _MAX_SEEN:
-                oldest = db.scalar(
-                    select(SeenClient.mac).order_by(SeenClient.last_seen).limit(1))
+                oldest = db.scalar(select(SeenClient.mac).order_by(SeenClient.last_seen).limit(1))
                 if oldest is not None:
                     db.execute(delete(SeenClient).where(SeenClient.mac == oldest))
             db.add(SeenClient(mac=mac, ip=ip[:64]))
         db.commit()
-    except Exception:                       # never let tracking break a boot
+    except Exception:  # never let tracking break a boot
         log.exception("failed to record menu view for %s", mac)
         db.rollback()
     finally:
@@ -107,8 +107,9 @@ def track(image_id: int, request: Request):
     # so it's the last resort.
     ip = (request.query_params.get("ip") or "").strip()
     if ip in ("", "0.0.0.0"):
-        ip = (request.headers.get("x-real-ip")
-              or (request.client.host if request.client else "")).strip()
+        ip = (
+            request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+        ).strip()
     db: Session = SessionLocal()
     try:
         img = db.get(Image, image_id)
@@ -120,20 +121,21 @@ def track(image_id: int, request: Request):
         # This endpoint is unauthenticated, so bound every stored field to its
         # column size. SQLite does not enforce String(n) limits, so without this
         # a client could persist arbitrarily large mac/ip values (disk-fill).
-        db.add(BootEvent(
-            image_id=image_id,
-            image_name=img.name[:128],
-            mac=mac[:32],
-            ip=ip[:64],
-        ))
+        db.add(
+            BootEvent(
+                image_id=image_id,
+                image_name=img.name[:128],
+                mac=mac[:32],
+                ip=ip[:64],
+            )
+        )
         db.commit()
         if random.random() < _PRUNE_PROBABILITY:
             if (db.scalar(select(func.count(BootEvent.id))) or 0) > _MAX_ROWS:
                 _prune(db)
-    except Exception:                       # never let tracking break a boot
+    except Exception:  # never let tracking break a boot
         log.exception("failed to record boot event for image %s", image_id)
         db.rollback()
     finally:
         db.close()
     return _OK
-

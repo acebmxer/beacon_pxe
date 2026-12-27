@@ -11,6 +11,7 @@ Rates (CPU%, disk B/s, network B/s) are deltas between successive reads, so the
 first call after startup returns zero rates; the dashboard polls on an interval
 and gets live numbers from the second sample onward.
 """
+
 from __future__ import annotations
 
 import os
@@ -59,7 +60,7 @@ def _net_dev_path() -> Path:
 
 def _cpu_totals() -> tuple[int, int]:
     """Return (idle_plus_iowait, total) jiffies from the aggregate cpu line."""
-    line = _read("stat").splitlines()[0]          # "cpu  u n s idle iowait irq ..."
+    line = _read("stat").splitlines()[0]  # "cpu  u n s idle iowait irq ..."
     parts = [int(x) for x in line.split()[1:]]
     idle = parts[3] + (parts[4] if len(parts) > 4 else 0)  # idle + iowait
     return idle, sum(parts)
@@ -69,7 +70,7 @@ def _meminfo() -> dict[str, int]:
     out = {}
     for line in _read("meminfo").splitlines():
         key, _, rest = line.partition(":")
-        out[key] = int(rest.split()[0]) * 1024     # kB -> bytes
+        out[key] = int(rest.split()[0]) * 1024  # kB -> bytes
     return out
 
 
@@ -117,8 +118,8 @@ def _net_bytes() -> tuple[int, int]:
         if name.startswith(_SKIP_NET_PREFIXES):
             continue
         f = data.split()
-        rx += int(f[0])      # rx bytes
-        tx += int(f[8])      # tx bytes
+        rx += int(f[0])  # rx bytes
+        tx += int(f[8])  # tx bytes
     return rx, tx
 
 
@@ -131,8 +132,15 @@ def sample() -> dict:
     dr, dw = _disk_bytes()
     nrx, ntx = _net_bytes()
 
-    cur = {"t": now, "cpu_idle": idle, "cpu_total": total,
-           "disk_r": dr, "disk_w": dw, "net_rx": nrx, "net_tx": ntx}
+    cur = {
+        "t": now,
+        "cpu_idle": idle,
+        "cpu_total": total,
+        "disk_r": dr,
+        "disk_w": dw,
+        "net_rx": nrx,
+        "net_tx": ntx,
+    }
 
     cpu_pct = 0.0
     disk_r = disk_w = net_rx = net_tx = 0.0

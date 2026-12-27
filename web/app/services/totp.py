@@ -4,6 +4,7 @@ Uses pyotp (RFC 6238). A 30-second window with one step of tolerance is applied
 so a code that was valid in the previous window still authenticates — this covers
 the common case where the user reads the code just before it rolls over.
 """
+
 from __future__ import annotations
 
 import pyotp

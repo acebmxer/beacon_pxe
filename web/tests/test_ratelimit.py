@@ -1,4 +1,5 @@
 """Tests for the DB-backed login rate limiter."""
+
 import time
 import pytest
 

@@ -1,4 +1,5 @@
 """Update check and apply endpoints (admin only)."""
+
 import threading
 
 from pydantic import BaseModel

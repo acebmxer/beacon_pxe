@@ -4,6 +4,7 @@ All tests use the `client` fixture from conftest, which wires up a temp SQLite
 database and stubs out file-writing services. The `client` fixture seeds
 setup_complete=1 via bootstrap; additional data is seeded per test.
 """
+
 import pytest
 from sqlalchemy import select
 from starlette.testclient import TestClient
@@ -21,14 +22,15 @@ def _session():
 def _seed_admin():
     db = _session()
     try:
-        existing = db.execute(
-            select(User).where(User.username == "testadmin")
-        ).scalar_one_or_none()
+        existing = db.execute(select(User).where(User.username == "testadmin")).scalar_one_or_none()
         if existing:
             return existing
-        admin = User(username="testadmin",
-                     password_hash=hash_password("AdminPass123!"),
-                     role="admin", session_epoch=0)
+        admin = User(
+            username="testadmin",
+            password_hash=hash_password("AdminPass123!"),
+            role="admin",
+            session_epoch=0,
+        )
         db.add(admin)
         db.merge(Setting(key="setup_complete", value="1"))
         db.commit()
@@ -41,9 +43,15 @@ def _seed_admin():
 def _seed_image(**kwargs) -> Image:
     db = _session()
     try:
-        defaults = dict(name="Test", filename="t.iso", status="ready",
-                        enabled=1, os_family="linux",
-                        kernel_path="os/1/vmlinuz", initrd_path="os/1/initrd")
+        defaults = dict(
+            name="Test",
+            filename="t.iso",
+            status="ready",
+            enabled=1,
+            os_family="linux",
+            kernel_path="os/1/vmlinuz",
+            initrd_path="os/1/initrd",
+        )
         defaults.update(kwargs)
         img = Image(**defaults)
         db.add(img)
@@ -56,8 +64,7 @@ def _seed_image(**kwargs) -> Image:
 
 def _login(client: TestClient):
     _seed_admin()
-    client.post("/login", data={"username": "testadmin",
-                                "password": "AdminPass123!"})
+    client.post("/login", data={"username": "testadmin", "password": "AdminPass123!"})
 
 
 class TestHealthz:
@@ -161,8 +168,7 @@ class TestBootEventsApi:
         _login(client)
         db = _session()
         try:
-            db.add(BootEvent(image_id=1, image_name="Test",
-                             mac="aa:bb:cc", ip="1.2.3.4"))
+            db.add(BootEvent(image_id=1, image_name="Test", mac="aa:bb:cc", ip="1.2.3.4"))
             db.commit()
         finally:
             db.close()
@@ -176,10 +182,8 @@ class TestBootEventsApi:
         _login(client)
         db = _session()
         try:
-            db.add(BootEvent(image_id=1, image_name="Img1",
-                             mac="aa:bb:cc", ip="1.1.1.1"))
-            db.add(BootEvent(image_id=2, image_name="Img2",
-                             mac="dd:ee:ff", ip="2.2.2.2"))
+            db.add(BootEvent(image_id=1, image_name="Img1", mac="aa:bb:cc", ip="1.1.1.1"))
+            db.add(BootEvent(image_id=2, image_name="Img2", mac="dd:ee:ff", ip="2.2.2.2"))
             db.commit()
         finally:
             db.close()
@@ -192,16 +196,26 @@ class TestBootEventsApi:
 class TestTopImages:
     def test_ties_go_to_the_most_recently_booted(self, client):
         from datetime import datetime, timedelta
+
         start = datetime(2026, 1, 1)
         db = _session()
         try:
-            db.add_all([BootEvent(image_id=1, image_name="old", mac="aa", ip="",
-                                  created_at=start),
-                        BootEvent(image_id=1, image_name="old", mac="aa", ip="",
-                                  created_at=start)])
+            db.add_all(
+                [
+                    BootEvent(image_id=1, image_name="old", mac="aa", ip="", created_at=start),
+                    BootEvent(image_id=1, image_name="old", mac="aa", ip="", created_at=start),
+                ]
+            )
             for n in range(6):
-                db.add(BootEvent(image_id=10 + n, image_name=f"img{n}", mac="aa", ip="",
-                                 created_at=start + timedelta(days=n + 1)))
+                db.add(
+                    BootEvent(
+                        image_id=10 + n,
+                        image_name=f"img{n}",
+                        mac="aa",
+                        ip="",
+                        created_at=start + timedelta(days=n + 1),
+                    )
+                )
             db.commit()
         finally:
             db.close()
@@ -217,6 +231,7 @@ class TestMenuTrack:
     def _track_session(self, client, monkeypatch):
         # track.py binds SessionLocal at import time; point it at the temp DB.
         import app.routers.track as track_mod
+
         monkeypatch.setattr(track_mod, "SessionLocal", app_db.SessionLocal)
 
     def test_menu_load_shows_client_without_deployment(self, client):
@@ -239,6 +254,7 @@ class TestMenuTrack:
 
     def test_full_table_evicts_oldest(self, client, monkeypatch):
         import app.routers.track as track_mod
+
         monkeypatch.setattr(track_mod, "_MAX_SEEN", 2)
         for n in (1, 2, 3):
             client.get(f"/track/menu?mac=aa:bb:cc:dd:ee:0{n}&ip=10.0.0.{n}")
@@ -264,21 +280,19 @@ class TestApiTokenAuth:
         _seed_admin()
         db = _session()
         try:
-            admin = db.execute(
-                select(User).where(User.username == "testadmin")
-            ).scalar_one()
+            admin = db.execute(select(User).where(User.username == "testadmin")).scalar_one()
             admin.api_token = "test-token-abc123"
             db.commit()
         finally:
             db.close()
-        r = client.get("/images/status",
-                       headers={"Authorization": "Bearer test-token-abc123"})
+        r = client.get("/images/status", headers={"Authorization": "Bearer test-token-abc123"})
         assert r.status_code == 200
 
 
 class TestImagesBulk:
     def test_reprocess_queues_ticked_images_but_not_one_processing(self, client, monkeypatch):
         from app.services import images as image_svc
+
         queued = []
         monkeypatch.setattr(image_svc, "process_image", queued.append)
         _login(client)
@@ -286,15 +300,21 @@ class TestImagesBulk:
         b = _seed_image(name="B", status="error")
         c = _seed_image(name="C", status="processing")
         untouched = _seed_image(name="D")
-        r = client.post("/images/bulk", data={"action": "reprocess",
-                                              "ids": [a.id, b.id, c.id]},
-                        follow_redirects=False)
+        r = client.post(
+            "/images/bulk",
+            data={"action": "reprocess", "ids": [a.id, b.id, c.id]},
+            follow_redirects=False,
+        )
         assert r.status_code == 303 and r.headers["location"] == "/images"
         assert queued == [a.id, b.id]
         db = _session()
         try:
             assert [db.get(Image, i).status for i in (a.id, b.id, c.id, untouched.id)] == [
-                "pending", "pending", "processing", "ready"]
+                "pending",
+                "pending",
+                "processing",
+                "ready",
+            ]
         finally:
             db.close()
         page = client.get("/images").text
@@ -302,13 +322,17 @@ class TestImagesBulk:
 
     def test_delete_removes_only_ticked_images(self, client, tmp_path, monkeypatch):
         from app import config
+
         monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
         _login(client)
         a = _seed_image(name="A")
         b = _seed_image(name="B")
         keep = _seed_image(name="C")
-        client.post("/images/bulk", data={"action": "delete", "ids": [a.id, b.id, 999]},
-                    follow_redirects=False)
+        client.post(
+            "/images/bulk",
+            data={"action": "delete", "ids": [a.id, b.id, 999]},
+            follow_redirects=False,
+        )
         db = _session()
         try:
             assert [img.id for img in db.query(Image).all()] == [keep.id]
@@ -336,8 +360,9 @@ class TestImagesBulk:
 
     def test_needs_an_admin(self, client):
         img = _seed_image()
-        r = client.post("/images/bulk", data={"action": "delete", "ids": [img.id]},
-                        follow_redirects=False)
+        r = client.post(
+            "/images/bulk", data={"action": "delete", "ids": [img.id]}, follow_redirects=False
+        )
         assert r.status_code == 303 and "/login" in r.headers["location"]
         db = _session()
         try:

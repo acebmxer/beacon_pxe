@@ -2,6 +2,7 @@
 image that is still processing, images left on "processing" by an
 unexpected error, Delete on an image whose run is still going, and Fedora/RHEL
 installer ISOs served over NFS."""
+
 import threading
 
 import pytest
@@ -30,8 +31,11 @@ def no_processing(monkeypatch):
 
 
 def _upload(client, filename, body):
-    return client.post("/images/upload", follow_redirects=False,
-                       files={"file": (filename, body, "application/octet-stream")})
+    return client.post(
+        "/images/upload",
+        follow_redirects=False,
+        files={"file": (filename, body, "application/octet-stream")},
+    )
 
 
 def _image(image_id):
@@ -57,15 +61,13 @@ def test_same_name_upload_does_not_overwrite_the_first(client, image_dir, no_pro
     assert _upload(client, "a.iso", b"third").status_code == 303
 
     first, second, third = _all_images()
-    assert (first.filename, second.filename, third.filename) == (
-        "a.iso", "a-2.iso", "a-3.iso")
+    assert (first.filename, second.filename, third.filename) == ("a.iso", "a-2.iso", "a-3.iso")
     assert (image_dir / "a.iso").read_bytes() == b"first"
     assert (image_dir / "a-2.iso").read_bytes() == b"second"
     assert (image_dir / "a-3.iso").read_bytes() == b"third"
 
 
-def test_deleting_one_same_name_upload_keeps_the_others_iso(client, image_dir,
-                                                             no_processing):
+def test_deleting_one_same_name_upload_keeps_the_others_iso(client, image_dir, no_processing):
     _login(client)
     _upload(client, "a.iso", b"first")
     _upload(client, "a.iso", b"second")
@@ -76,8 +78,7 @@ def test_deleting_one_same_name_upload_keeps_the_others_iso(client, image_dir,
     assert _image(first.id) is not None
 
 
-def test_name_owned_by_an_image_without_its_iso_is_not_reused(client, image_dir,
-                                                               no_processing):
+def test_name_owned_by_an_image_without_its_iso_is_not_reused(client, image_dir, no_processing):
     # Live catalog images delete their ISO once unpacked; the name stays theirs.
     _login(client)
     _seed_image(name="Old", filename="a.iso")
@@ -85,8 +86,7 @@ def test_name_owned_by_an_image_without_its_iso_is_not_reused(client, image_dir,
     assert _all_images()[-1].filename == "a-2.iso"
 
 
-def test_reprocess_leaves_an_image_that_is_still_processing_alone(client,
-                                                                   no_processing):
+def test_reprocess_leaves_an_image_that_is_still_processing_alone(client, no_processing):
     _login(client)
     img = _seed_image(status="processing")
     r = client.post(f"/images/{img.id}/retry", follow_redirects=False)
@@ -111,13 +111,17 @@ def test_reprocess_selected_skips_a_queued_image(client, no_processing):
     _login(client)
     queued = _seed_image(name="Queued", status="pending")
     done = _seed_image(name="Done", status="ready")
-    client.post("/images/bulk", follow_redirects=False,
-                data={"action": "reprocess", "ids": [queued.id, done.id]})
+    client.post(
+        "/images/bulk",
+        follow_redirects=False,
+        data={"action": "reprocess", "ids": [queued.id, done.id]},
+    )
     assert no_processing == [done.id]
 
 
 def test_restart_clears_an_image_left_queued(client):
     from app.db import SessionLocal
+
     img = _seed_image(status="pending")
     db = SessionLocal()
     try:
@@ -138,9 +142,9 @@ def test_reprocess_still_runs_for_a_finished_image(client, no_processing):
 def test_unexpected_error_marks_the_image_failed(client, monkeypatch):
     # process_image opens its own session; point it at the test database.
     import app.db as app_db
+
     monkeypatch.setattr(image_svc, "SessionLocal", app_db.SessionLocal)
-    img = _seed_image(status="pending", source="netboot", catalog_id="debian",
-                      variant="installer")
+    img = _seed_image(status="pending", source="netboot", catalog_id="debian", variant="installer")
 
     def truncated_archive(db, image):
         raise EOFError("Compressed file ended before the end-of-stream marker")
@@ -155,19 +159,20 @@ def test_unexpected_error_marks_the_image_failed(client, monkeypatch):
 
 # --- Delete while an image is processing -----------------------------------
 
+
 class _SlowRun:
     """Stands in for the netboot build: writes a boot file, then waits until
     the test lets it go, as a long download or unpack would."""
 
     def __init__(self, monkeypatch, image_id, check_stop=True):
         import app.db as app_db
+
         monkeypatch.setattr(image_svc, "SessionLocal", app_db.SessionLocal)
         monkeypatch.setattr(image_svc, "_process_netboot", self._step)
         self.out = app_config.BOOTROOT_DIR / "os" / str(image_id)
         self.check_stop = check_stop
         self.started, self.release = threading.Event(), threading.Event()
-        self.thread = threading.Thread(target=image_svc.process_image,
-                                       args=(image_id,))
+        self.thread = threading.Thread(target=image_svc.process_image, args=(image_id,))
 
     def _step(self, db, image):
         self.out.mkdir(parents=True, exist_ok=True)
@@ -192,12 +197,17 @@ class _SlowRun:
 
 
 def _netboot_seed(**fields):
-    return _seed_image(status="pending", source="netboot", catalog_id="debian",
-                       variant="installer", filename="n.tar.gz", **fields)
+    return _seed_image(
+        status="pending",
+        source="netboot",
+        catalog_id="debian",
+        variant="installer",
+        filename="n.tar.gz",
+        **fields,
+    )
 
 
-def test_delete_while_processing_waits_for_the_run_then_removes_it(client,
-                                                                   monkeypatch):
+def test_delete_while_processing_waits_for_the_run_then_removes_it(client, monkeypatch):
     # Removing the files under a running job left it writing new ones (and a
     # re-downloaded ISO) that no image owned.
     _login(client)
@@ -235,8 +245,9 @@ def test_reprocess_leaves_an_image_being_deleted_alone(client, no_processing):
     _login(client)
     img = _seed_image(status=image_svc.DELETING)
     client.post(f"/images/{img.id}/retry", follow_redirects=False)
-    client.post("/images/bulk", follow_redirects=False,
-                data={"action": "reprocess", "ids": [img.id]})
+    client.post(
+        "/images/bulk", follow_redirects=False, data={"action": "reprocess", "ids": [img.id]}
+    )
     assert no_processing == []
     assert _image(img.id).status == image_svc.DELETING
 
@@ -246,18 +257,22 @@ def test_delete_selected_waits_for_a_running_image(client, monkeypatch):
     running = _netboot_seed(name="Running")
     done = _seed_image(name="Done", filename="d.iso")
     with _SlowRun(monkeypatch, running.id):
-        client.post("/images/bulk", follow_redirects=False,
-                    data={"action": "delete", "ids": [running.id, done.id]})
+        client.post(
+            "/images/bulk",
+            follow_redirects=False,
+            data={"action": "delete", "ids": [running.id, done.id]},
+        )
         assert _image(done.id) is None
         assert _image(running.id).status == image_svc.DELETING
-        assert ("Deleted 1 image; 1 still processing is deleted as soon as the "
-                "current step stops.") in client.get("/images").text
+        assert (
+            "Deleted 1 image; 1 still processing is deleted as soon as the current step stops."
+        ) in client.get("/images").text
     assert _image(running.id) is None
 
 
-def test_queued_run_of_a_deleted_or_finished_image_does_nothing(client,
-                                                               monkeypatch):
+def test_queued_run_of_a_deleted_or_finished_image_does_nothing(client, monkeypatch):
     import app.db as app_db
+
     monkeypatch.setattr(image_svc, "SessionLocal", app_db.SessionLocal)
     runs = []
     monkeypatch.setattr(image_svc, "_process_netboot", lambda db, i: runs.append(i.id))
@@ -274,6 +289,7 @@ def test_queued_run_of_a_deleted_or_finished_image_does_nothing(client,
 
 def test_restart_finishes_a_delete_the_run_never_completed(client):
     from app.db import SessionLocal
+
     img = _seed_image(status=image_svc.DELETING)
     out = app_config.BOOTROOT_DIR / "os" / str(img.id)
     out.mkdir(parents=True)
@@ -326,8 +342,11 @@ def test_download_stops_when_its_image_is_deleted(tmp_path, monkeypatch):
 
 # Fedora 44's layout: .discinfo but no .treeinfo.
 _FEDORA_NETINSTALL = [
-    "./.discinfo", "./EFI/BOOT/grubx64.efi", "./images/install.img",
-    "./images/pxeboot/vmlinuz", "./images/pxeboot/initrd.img",
+    "./.discinfo",
+    "./EFI/BOOT/grubx64.efi",
+    "./images/install.img",
+    "./images/pxeboot/vmlinuz",
+    "./images/pxeboot/initrd.img",
 ]
 _FEDORA_DVD = _FEDORA_NETINSTALL + ["./repodata/repomd.xml", "./Packages/a/a.rpm"]
 
@@ -338,6 +357,7 @@ def fake_iso(client, image_dir, tmp_path, monkeypatch):
     stubbed: single members become small files and the whole-ISO unpack
     writes the tree's .discinfo and install.img."""
     import app.db as app_db
+
     monkeypatch.setattr(image_svc, "SessionLocal", app_db.SessionLocal)
     monkeypatch.setattr(app_config, "NFS_DIR", tmp_path / "nfs")
     monkeypatch.setattr(app_config, "SMB_DIR", tmp_path / "smb")
@@ -358,10 +378,12 @@ def fake_iso(client, image_dir, tmp_path, monkeypatch):
     def run(entries):
         (image_dir / "fedora.iso").write_bytes(b"iso")
         monkeypatch.setattr(image_svc, "_list_iso", lambda iso: entries)
-        img = _seed_image(status="pending", filename="fedora.iso",
-                          kernel_path=None, initrd_path=None)
+        img = _seed_image(
+            status="pending", filename="fedora.iso", kernel_path=None, initrd_path=None
+        )
         image_svc.process_image(img.id)
         return _image(img.id)
+
     return run
 
 
@@ -385,9 +407,9 @@ def test_fedora_dvd_iso_is_its_own_repo_over_nfs(fake_iso):
     assert img.boot_args == f"inst.repo=nfs:${{server-ip}}:/nfs/{img.id} ip=dhcp"
 
 
-def test_restart_keeps_an_nfs_installer_ready_while_its_tree_is_there(fake_iso,
-                                                                      tmp_path):
+def test_restart_keeps_an_nfs_installer_ready_while_its_tree_is_there(fake_iso, tmp_path):
     from app.db import SessionLocal
+
     img = fake_iso(_FEDORA_NETINSTALL)
     db = SessionLocal()
     try:
@@ -401,11 +423,11 @@ def test_restart_keeps_an_nfs_installer_ready_while_its_tree_is_there(fake_iso,
     assert _image(img.id).status == image_svc.NEEDS_REPROCESS
 
 
-def test_restart_keeps_an_installer_made_before_nfs_ready(client, tmp_path,
-                                                         monkeypatch):
+def test_restart_keeps_an_installer_made_before_nfs_ready(client, tmp_path, monkeypatch):
     """An installer unpacked for HTTP by an older Beacon still boots as it
     is until it is reprocessed."""
     from app.db import SessionLocal
+
     monkeypatch.setattr(app_config, "NFS_DIR", tmp_path / "nfs")
     img = _seed_image(boot_args="inst.stage2=${boot-url}/os/1/tree ip=dhcp")
     os_dir = app_config.BOOTROOT_DIR / image_svc.EXTRACT_SUBDIR / str(img.id)
@@ -424,8 +446,13 @@ def test_restart_keeps_an_installer_made_before_nfs_ready(client, tmp_path,
 # ReactOS-family ISOs (#66): members as bsdtar lists them on LiberNT10.0-045.iso,
 # and its freeldr.ini, whose default entry runs from a RAM disk.
 _LIBERNT = [
-    "./freeldr.ini", "./loader/", "./loader/freeldr.sys", "./loader/isoboot.bin",
-    "./efi/boot/bootx64.efi", "./Windows/system32/ntoskrnl.exe", "./setup.exe",
+    "./freeldr.ini",
+    "./loader/",
+    "./loader/freeldr.sys",
+    "./loader/isoboot.bin",
+    "./efi/boot/bootx64.efi",
+    "./Windows/system32/ntoskrnl.exe",
+    "./setup.exe",
 ]
 _LIBERNT_INI = """[FREELOADER]
 DefaultOS=LiveImg_RamDisk_Normal
@@ -453,6 +480,7 @@ def reactos_iso(fake_iso, monkeypatch):
     def run(entries, ini=_LIBERNT_INI):
         monkeypatch.setattr(image_svc, "_read_text", lambda iso, member: ini)
         return fake_iso(entries)
+
     return run
 
 
@@ -465,13 +493,11 @@ def test_libernt_iso_boots_whole_with_sanboot(reactos_iso):
     menu = (app_config.BOOTROOT_DIR / "boot.ipxe").read_text()
     assert "sanboot ${boot-url}/images/fedora.iso || goto start" in menu
     # Nothing is extracted for it.
-    assert not (app_config.BOOTROOT_DIR / image_svc.EXTRACT_SUBDIR
-                / str(img.id)).exists()
+    assert not (app_config.BOOTROOT_DIR / image_svc.EXTRACT_SUBDIR / str(img.id)).exists()
 
 
 def test_reactos_install_disc_is_recognised(reactos_iso):
-    img = reactos_iso(["./loader/setupldr.sys", "./reactos/txtsetup.sif"],
-                      ini=None)
+    img = reactos_iso(["./loader/setupldr.sys", "./reactos/txtsetup.sif"], ini=None)
     assert img.status == "ready", img.message
     assert img.os_family == "reactos"
 
@@ -491,9 +517,9 @@ def test_iso_with_nothing_bootable_says_beacon_cannot_boot_it(fake_iso):
     assert "manually" not in img.message
 
 
-def test_restart_keeps_a_reactos_iso_ready_while_the_iso_is_there(reactos_iso,
-                                                                  image_dir):
+def test_restart_keeps_a_reactos_iso_ready_while_the_iso_is_there(reactos_iso, image_dir):
     from app.db import SessionLocal
+
     img = reactos_iso(_LIBERNT)
     db = SessionLocal()
     try:
@@ -512,11 +538,20 @@ def test_restart_keeps_a_reactos_iso_ready_while_the_iso_is_there(reactos_iso,
 
 # Members as bsdtar lists the XCP-ng 9.0 alpha ISO (no "./" prefix).
 _XCPNG_NETINSTALL = [
-    ".", "boot", "boot/xen.gz", "boot/vmlinuz", "install.img", ".treeinfo",
-    "EFI", "EFI/xenserver",
+    ".",
+    "boot",
+    "boot/xen.gz",
+    "boot/vmlinuz",
+    "install.img",
+    ".treeinfo",
+    "EFI",
+    "EFI/xenserver",
 ]
 _XCPNG_FULL = _XCPNG_NETINSTALL + [
-    "repodata", "repodata/repomd.xml", "Packages", "Packages/bash-5.2.rpm",
+    "repodata",
+    "repodata/repomd.xml",
+    "Packages",
+    "Packages/bash-5.2.rpm",
     "RPM-GPG-KEY-xcpng",
 ]
 
@@ -525,24 +560,33 @@ _XCPNG_FULL = _XCPNG_NETINSTALL + [
 def xcpng_iso(fake_iso, monkeypatch):
     """Process an XCP-ng ISO with the Xen extraction and GRUB build stubbed;
     returns (image, repo members unpacked or None, GRUB dom0 arguments)."""
+
     def run(entries, boot_args=None):
         unpacked, grub = [], []
-        monkeypatch.setattr(image_svc, "_extract_gunzip",
-                            lambda iso, member, dest: None)
+        monkeypatch.setattr(image_svc, "_extract_gunzip", lambda iso, member, dest: None)
         monkeypatch.setattr(
-            image_svc, "_extract_xcpng_repo",
-            lambda iso, members, dest: unpacked.append((members, dest)))
+            image_svc,
+            "_extract_xcpng_repo",
+            lambda iso, members, dest: unpacked.append((members, dest)),
+        )
         monkeypatch.setattr(
-            image_svc, "_build_xcpng_grub",
-            lambda img, dest_dir, dom0_args, server_ip: grub.append(dom0_args))
-        monkeypatch.setattr(image_svc, "all_settings",
-                            lambda db: {"server_ip": "192.0.2.10"})
+            image_svc,
+            "_build_xcpng_grub",
+            lambda img, dest_dir, dom0_args, server_ip: grub.append(dom0_args),
+        )
+        monkeypatch.setattr(image_svc, "all_settings", lambda db: {"server_ip": "192.0.2.10"})
         (app_config.IMAGE_DIR / "fedora.iso").write_bytes(b"iso")
         monkeypatch.setattr(image_svc, "_list_iso", lambda iso: entries)
-        img = _seed_image(status="pending", filename="fedora.iso",
-                          kernel_path=None, initrd_path=None, boot_args=boot_args)
+        img = _seed_image(
+            status="pending",
+            filename="fedora.iso",
+            kernel_path=None,
+            initrd_path=None,
+            boot_args=boot_args,
+        )
         image_svc.process_image(img.id)
         return _image(img.id), unpacked, grub
+
     return run
 
 
@@ -552,7 +596,7 @@ def test_xcpng_full_iso_boots_without_netinstall_and_serves_its_packages(xcpng_i
     assert img.os_family == "xcpng"
     assert img.boot_args == image_svc.XCPNG_DOM0_ARGS_REPO == grub[0]
     assert "netinstall" not in img.boot_args
-    (members, dest), = unpacked
+    ((members, dest),) = unpacked
     assert set(members) == {".treeinfo", "repodata", "Packages", "RPM-GPG-KEY-xcpng"}
     assert dest.name == "repo" and dest.parent.name == str(img.id)
     assert f"http://192.0.2.10/os/{img.id}/repo" in img.message
@@ -581,21 +625,27 @@ def test_reprocessing_keeps_edited_xcpng_boot_args(xcpng_iso):
 def test_xcpng_repo_members_follow_the_isos_own_spelling():
     prefixed = ["./" + e for e in _XCPNG_FULL[1:]]
     assert set(image_svc._xcpng_repo_members(prefixed)) == {
-        "./.treeinfo", "./repodata", "./Packages", "./RPM-GPG-KEY-xcpng"}
+        "./.treeinfo",
+        "./repodata",
+        "./Packages",
+        "./RPM-GPG-KEY-xcpng",
+    }
     # An ISO with packages but no repository metadata is not usable as one.
-    assert image_svc._xcpng_repo_members(
-        _XCPNG_NETINSTALL + ["Packages", "Packages/a.rpm"]) == []
+    assert image_svc._xcpng_repo_members(_XCPNG_NETINSTALL + ["Packages", "Packages/a.rpm"]) == []
 
 
 def test_xcpng_repo_unpack_keeps_the_repo_and_leaves_the_rest(tmp_path):
     import io
     import tarfile
+
     iso = tmp_path / "x.tar"
     with tarfile.open(iso, "w") as tar:
+
         def add(name, data=b"x"):
             info = tarfile.TarInfo(name)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
+
         add("./.treeinfo")
         add("./repodata/repomd.xml")
         add("./Packages/a.rpm")
@@ -604,8 +654,7 @@ def test_xcpng_repo_unpack_keeps_the_repo_and_leaves_the_rest(tmp_path):
         link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
         tar.addfile(link)
     dest = tmp_path / "repo"
-    image_svc._extract_xcpng_repo(
-        iso, ["./.treeinfo", "./repodata", "./Packages"], dest)
+    image_svc._extract_xcpng_repo(iso, ["./.treeinfo", "./repodata", "./Packages"], dest)
     assert (dest / ".treeinfo").is_file()
     assert (dest / "repodata" / "repomd.xml").is_file()
     assert (dest / "Packages" / "a.rpm").is_file()

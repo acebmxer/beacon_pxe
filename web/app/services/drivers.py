@@ -10,6 +10,7 @@ share at boot time, so drivers uploaded now apply to the next boot of *every*
 Windows image, with no re-extraction and no container restart (the bind mount is
 live in the smb container).
 """
+
 import hashlib
 import json
 import re
@@ -35,7 +36,7 @@ _SAFE_PACK = re.compile(r"[^A-Za-z0-9._-]+")
 
 # Guard rails for zip extraction. A storage driver package is a few megabytes;
 # these exist only so a corrupt or hostile archive can't fill the disk.
-_MAX_TOTAL_BYTES = 2 * 1024 ** 3
+_MAX_TOTAL_BYTES = 2 * 1024**3
 _MAX_ENTRIES = 20_000
 
 # Curated driver packs Beacon can fetch from the vendor on demand — see the
@@ -46,7 +47,7 @@ _CATALOG_PATH = Path(__file__).resolve().parent.parent / "drivers_catalog.json"
 
 # A driver CAB is 1–2 MB; this cap only stops a hijacked URL from filling the
 # disk before the hash check would have rejected the bytes anyway.
-_MAX_DOWNLOAD_BYTES = 512 * 1024 ** 2
+_MAX_DOWNLOAD_BYTES = 512 * 1024**2
 
 
 class DriverError(Exception):
@@ -69,8 +70,9 @@ def _resolve_under(root: Path, rel_parts: list[str]) -> Path:
     root_r = root.resolve()
     dest = root_r.joinpath(*rel_parts).resolve()
     if dest != root_r and root_r not in dest.parents:
-        raise DriverError("Archive contains an entry that escapes the drivers "
-                          "folder; refusing to extract it.")
+        raise DriverError(
+            "Archive contains an entry that escapes the drivers folder; refusing to extract it."
+        )
     return dest
 
 
@@ -91,8 +93,10 @@ def _member_parts(name: str) -> list[str]:
         if cleaned in ("", "."):
             continue
         if cleaned == "..":
-            raise DriverError("Refusing to unpack: this archive contains a path "
-                              "that points outside the drivers folder.")
+            raise DriverError(
+                "Refusing to unpack: this archive contains a path "
+                "that points outside the drivers folder."
+            )
         parts.append(cleaned)
     return parts
 
@@ -128,16 +132,21 @@ def list_entries(root: Path | None = None) -> list[dict]:
             continue
         if p.is_dir():
             files, infs, size = _dir_stats(p)
-            out.append({"name": p.name, "is_dir": True, "files": files,
-                        "infs": infs, "size": size})
+            out.append({"name": p.name, "is_dir": True, "files": files, "infs": infs, "size": size})
         elif p.is_file():
             try:
                 size = p.stat().st_size
             except OSError:
                 size = 0
-            out.append({"name": p.name, "is_dir": False, "files": 1,
-                        "infs": 1 if p.suffix.lower() == ".inf" else 0,
-                        "size": size})
+            out.append(
+                {
+                    "name": p.name,
+                    "is_dir": False,
+                    "files": 1,
+                    "infs": 1 if p.suffix.lower() == ".inf" else 0,
+                    "size": size,
+                }
+            )
     return out
 
 
@@ -165,11 +174,11 @@ def extract_zip(src: Path, dest: Path) -> int:
     with zipfile.ZipFile(src) as zf:
         members = [i for i in zf.infolist() if not i.is_dir()]
         if len(members) > _MAX_ENTRIES:
-            raise DriverError(f"Archive holds more than {_MAX_ENTRIES} files; "
-                              "that isn't a driver package.")
+            raise DriverError(
+                f"Archive holds more than {_MAX_ENTRIES} files; that isn't a driver package."
+            )
         if sum(i.file_size for i in members) > _MAX_TOTAL_BYTES:
-            raise DriverError("Archive expands to more than 2 GB; "
-                              "that isn't a driver package.")
+            raise DriverError("Archive expands to more than 2 GB; that isn't a driver package.")
         parsed = []
         for info in members:
             if stat.S_ISLNK(info.external_attr >> 16):
@@ -199,8 +208,10 @@ def extract_zip(src: Path, dest: Path) -> int:
                 # A non-empty file and a directory claiming the same name: the
                 # archive contradicts itself; refuse it with a reason instead
                 # of surfacing a 500.
-                raise DriverError("Archive contains entries that conflict with "
-                                  "each other; refusing to extract it.")
+                raise DriverError(
+                    "Archive contains entries that conflict with "
+                    "each other; refusing to extract it."
+                )
             written += 1
     if not written:
         raise DriverError("Archive contained no usable files.")
@@ -298,18 +309,19 @@ def _download(url: str, dest: Path, referer: str = "") -> str:
             while chunk := resp.read(1024 * 1024):
                 size += len(chunk)
                 if size > _MAX_DOWNLOAD_BYTES:
-                    raise DriverError("Download exceeded the size limit; "
-                                      "refusing to continue.")
+                    raise DriverError("Download exceeded the size limit; refusing to continue.")
                 digest.update(chunk)
                 out.write(chunk)
     except urllib.error.URLError as exc:
         raise DriverError(
             f"Download failed ({getattr(exc, 'reason', exc)}). The Beacon host "
             "needs internet access to fetch drivers — on an offline network, "
-            "download the package elsewhere and upload it here instead.")
+            "download the package elsewhere and upload it here instead."
+        )
     except TimeoutError:
-        raise DriverError("Download timed out. Check the Beacon host's "
-                          "internet access and try again.")
+        raise DriverError(
+            "Download timed out. Check the Beacon host's internet access and try again."
+        )
     return digest.hexdigest()
 
 
@@ -323,11 +335,11 @@ def _extract_archive(archive: Path, dest: Path) -> None:
     """
     dest.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.run(["7z", "x", "-y", f"-o{dest}", str(archive)],
-                       check=True, capture_output=True, text=True)
+        subprocess.run(
+            ["7z", "x", "-y", f"-o{dest}", str(archive)], check=True, capture_output=True, text=True
+        )
     except subprocess.CalledProcessError as exc:
-        raise DriverError(f"Could not unpack the downloaded driver package: "
-                          f"{exc.stderr or exc}")
+        raise DriverError(f"Could not unpack the downloaded driver package: {exc.stderr or exc}")
 
 
 def _extract_zip_subset(archive: Path, dest: Path, prefixes: list[str]) -> int:
@@ -351,7 +363,7 @@ def _extract_zip_subset(archive: Path, dest: Path, prefixes: list[str]) -> int:
             if not parts:
                 continue
             lowered = tuple(p.lower() for p in parts)
-            if want and not any(lowered[:len(w)] == w for w in want):
+            if want and not any(lowered[: len(w)] == w for w in want):
                 continue
             parsed.append((tuple(parts), info))
         if len(parsed) > _MAX_ENTRIES:
@@ -411,8 +423,9 @@ def fetch_pack(pack: dict) -> int:
     root = target_root(pack.get("target") or "share")
     dest = pack_dir(pack["id"], root)
     if dest.exists():
-        raise DriverError(f"“{pack['id']}” is already staged. Delete it first "
-                          "to fetch a fresh copy.")
+        raise DriverError(
+            f"“{pack['id']}” is already staged. Delete it first to fetch a fresh copy."
+        )
     with tempfile.TemporaryDirectory(dir=config.DATA_DIR) as tmp:
         staging = Path(tmp) / "stage"
         for i, part in enumerate(pack["files"]):
@@ -425,7 +438,8 @@ def fetch_pack(pack: dict) -> int:
                     "vendor URL is not the one this Beacon release verified. "
                     "Refusing to stage it. An update may have moved the "
                     "package; try again after updating Beacon, or download it "
-                    "manually and upload it here.")
+                    "manually and upload it here."
+                )
             part_dir = staging / safe_pack_name(part.get("name") or f"part{i}")
             if part["url"].lower().endswith(".zip"):
                 _extract_zip_subset(archive, part_dir, part.get("include") or [])
@@ -433,9 +447,11 @@ def fetch_pack(pack: dict) -> int:
                 _extract_archive(archive, part_dir)
         count = sum(1 for f in staging.rglob("*.inf") if f.is_file())
         if not count:
-            raise DriverError(f"The downloaded {pack['title']} package "
-                              "contained no .inf — upstream layout changed; "
-                              "refusing to stage it.")
+            raise DriverError(
+                f"The downloaded {pack['title']} package "
+                "contained no .inf — upstream layout changed; "
+                "refusing to stage it."
+            )
         try:
             written = _install_tree(staging, dest)
         except Exception:

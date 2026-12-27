@@ -11,7 +11,7 @@ sqlalchemy==2.1.10
 # unmaintained and held bcrypt at 4.0.x; hashes passlib made still verify.
 bcrypt==5.1.0
 # 0.0.32 fixes the multipart/urlencoded parser DoS and path-traversal advisories.
-python-multipart==0.0.34
+python-multipart==0.0.37
 itsdangerous==2.2.0
 # TOTP second-factor authentication (RFC 6238).
 pyotp==2.12.5

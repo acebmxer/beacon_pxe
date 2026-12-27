@@ -1,7 +1,7 @@
 """Update checking: is a newer build published than the one running?
 
-Which tag is watched depends on the update channel: BEACON_TAG in .env ("latest"
-follows the main branch, "stable" follows tagged releases), unless the admin has
+Which tag is watched depends on the update channel: BEACON_TAG in .env ("stable"
+and "latest" both follow the releases), unless the admin has
 turned on beta updates in Settings (or BEACON_TAG is "beta"). Then the newest of
 the latest beta and the latest release is the target: "beta" (builds triggered by
 hand from the dev branch) while a beta is ahead, "stable" once a release has
@@ -14,8 +14,8 @@ releases, the same way linux_util_desktop's updater does it: version numbers
 first, then the beta number, a release ranking above every beta of its version.
 Only a newer version is offered. A digest only says "different", which offered
 stable v0.8.0 the older v0.8.0-beta.6 still sitting on :beta. Builds without a
-release version (main-branch "latest" builds, local dev builds) keep the digest
-comparison below.
+release version (local dev builds, and the main-branch builds :latest held up to
+v0.9.0) keep the digest comparison below.
 
 What is *deployed* is read from the running web container itself (through the
 docker socket) rather than remembered in the database. Bookkeeping desyncs the
@@ -73,6 +73,8 @@ _WEB_CONTAINER = "beacon_web"
 _BETA_KEY = "update_beta"
 _BETA_TAG = "beta"
 _STABLE_TAG = "stable"
+# Both hold the newest release (.github/workflows/publish.yml).
+_RELEASE_TAGS = (_STABLE_TAG, "latest")
 # With betas included: which tag ("beta" or "stable") holds the newest release,
 # as found by the last check. Kept so the status page needs no network call.
 _BETA_TARGET_KEY = "update_beta_target"
@@ -113,7 +115,7 @@ def target_channel(db=None) -> str:
 
 
 # GitHub releases name every published build: v0.8.0 (whose images are also
-# :stable) and pre-releases v0.8.0-beta.6 (also :beta), both made by
+# :stable and :latest) and pre-releases v0.8.0-beta.6 (also :beta), both made by
 # .github/workflows/publish.yml. Ranked like linux_util_desktop's updater
 # (src-tauri/src/update.rs): version numbers, then the beta number, with a
 # release above every beta of its version.
@@ -142,7 +144,7 @@ def _parse_release(tag: str) -> Rank | None:
 
 def _running_rank() -> Rank | None:
     """The running build's rank from BEACON_VERSION ("0.8.0", "0.8.0-beta.6"),
-    or None for a main-branch or local build."""
+    or None for a local build or one from the main branch (before v0.9.1)."""
     return _parse_release(config.BEACON_VERSION)
 
 
@@ -354,7 +356,7 @@ def check_for_updates() -> bool:
 
         include_betas = _include_betas(db)
         running = _running_rank()
-        if include_betas or (running is not None and config.BEACON_TAG == _STABLE_TAG):
+        if include_betas or (running is not None and config.BEACON_TAG in _RELEASE_TAGS):
             newest = _newest_release(include_betas)
             if newest is None:
                 # Network unreachable or GitHub refusing: keep whatever state

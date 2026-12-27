@@ -5,7 +5,9 @@
 # is read-only with guest access (no credentials) — it serves only public install
 # media on a trusted boot network.
 FROM alpine:3.24
-RUN apk add --no-cache samba-server
+# Alpine's security fixes for the base packages, on every build rather than
+# whenever the base image is refreshed.
+RUN apk upgrade --no-cache && apk add --no-cache samba-server
 COPY smb.conf /etc/samba/smb.conf
 COPY entrypoint.sh /entrypoint.sh
 RUN sed -i 's/\r//' /entrypoint.sh && chmod +x /entrypoint.sh

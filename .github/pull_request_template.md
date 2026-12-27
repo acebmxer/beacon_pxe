@@ -1,18 +1,24 @@
-<!--
-Pull requests go to the `dev` branch, not `main`.
-Check that "base:" above says dev. If not, click Edit next to the title and change it.
-See CONTRIBUTING.md.
--->
-
 ## What this changes
 
+<!-- One or two sentences. What does a user get, or what breaks less? -->
 
-## How it was tested
+## Why
 
+<!-- The problem behind the change. Link an issue if there is one (Fixes #N). -->
 
 ## Checklist
 
-- [ ] Base branch is `dev`
-- [ ] `ruff check .` and `python -m pytest -ra` pass in `web/`
+Tick only what you actually did. An optimistic tick is a false claim about
+the state of the repository; leave the rest unticked with a note saying why.
+
+- [ ] This pull request targets `dev`, not `main`
+- [ ] `CHANGELOG.md` has an entry under `[Unreleased]` (skip for repository
+      plumbing: CI config, templates, editor settings)
+- [ ] README and `docs/` updated alongside the code
 - [ ] A test covers the fix (bug fixes)
-- [ ] User-facing changes are in the **Unreleased** section of CHANGELOG.md
+- [ ] `ruff check .` and `python -m pytest -ra` pass in `web/`
+
+## Testing
+
+<!-- What you actually ran, and what you did not. If a path was only reasoned
+     about rather than exercised, say so here. -->

@@ -14,7 +14,9 @@ COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
 # wimboot binary below.
 # wimtools (wimlib-imagex) injects a startnet.cmd into the Windows boot.wim so
 # WinPE auto-mounts the SMB install share and launches setup.exe.
-RUN apt-get update \
+# `upgrade`: Debian's security fixes for the base packages, on every build
+# rather than whenever the base image is refreshed.
+RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         libarchive-tools p7zip-full grub-efi-amd64-bin grub-common wimtools \
         curl ca-certificates \
@@ -41,9 +43,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 
 # Build provenance, surfaced in the UI's Updates panel so an admin can tell what
-# is actually deployed. Set by the publish workflow from the docker metadata
-# action; left at the defaults for local `docker-compose.dev.yml` builds.
-#   BEACON_VERSION - "1.2.3" on a release tag, "main" on a main-branch build
+# is actually deployed. Set by the publish workflow; left at the defaults for local `docker-compose.dev.yml` builds.
+#   BEACON_VERSION - "1.2.3" on a release, "1.2.3-beta.1" on a beta
 #   BEACON_COMMIT  - full git sha of the build
 # Declared after COPY app so a version-only change doesn't rebuild the layers above.
 ARG BEACON_VERSION=dev

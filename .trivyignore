@@ -1,0 +1,21 @@
+# Trivy vulnerability exceptions for Beacon.
+#
+# One CVE ID per line, with a comment explaining why it is accepted rather
+# than fixed. Anything listed here is a deliberate call, not an oversight.
+
+# All of these are in golang.org/x/net v0.60.0 and the Go standard library
+# v1.27.4 inside the Docker Compose plugin (usr/local/libexec/docker/cli-plugins/
+# docker-compose), which web/Dockerfile copies from the official docker:cli
+# image. Fixed in x/net 0.64.0 and Go 1.27.5, but docker:cli does not ship a
+# Compose built with them yet (checked 2026-12-27). They are denial of service
+# or information leaks in HTML parsing and HTTP client and server code. The
+# plugin serves nothing: it only runs during an update, against the local Docker
+# socket and ghcr.io, and none of this is on the path of a request to Beacon.
+# Remove these lines once docker:cli carries a newer Compose; Trivy does not
+# warn about an ignore that is no longer needed.
+CVE-2026-78661
+CVE-2026-97044
+CVE-2026-97048
+CVE-2026-97049
+CVE-2026-97050
+CVE-2026-97053

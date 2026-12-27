@@ -24,6 +24,24 @@ to do differently. Internal refactors that change nothing observable are omitted
   pre-filled. **Reprocess** an XCP-ng ISO uploaded before this change to switch
   it over; its package tree adds about the ISO's size in disk space. Netinstall
   ISOs and catalog entries are unchanged, and boot arguments you edited are kept.
+- **Published images are signed.** Each image is tested and scanned before
+  anyone can pull it, and its signature shows it was built by this repository.
+  The [guide](docs/guide.md#update-channels) has the command to check one.
+
+### Changed
+
+- **The `latest` channel now follows releases, the same as `stable`.** It used
+  to move on every merge into `main`. Nothing needs changing in `.env`: an
+  install on `latest` is offered the next release as usual. The `main` and
+  `main-<commit>` image tags are no longer updated.
+
+### Security
+
+- **Every image gets the newest security fixes of its base system when it is
+  built.** The `nginx`, `dnsmasq`, `nfs` and `smb` images kept the packages of
+  their Alpine base image (OpenSSL, BusyBox and others) even when fixed ones
+  were out. A build now stops when an image has a known serious hole with a fix
+  that is not listed, with the reason, in `.trivyignore`.
 
 ### Fixed
 

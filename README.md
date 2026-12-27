@@ -97,7 +97,7 @@ docker compose down -v                        # stop + drop unpacked-image volum
 ```
 
 The admin UI can self-update too (**Settings → Updates**). `BEACON_TAG` in `.env`
-selects the channel: `stable` (releases) or `latest` (rolling `main`). Turn on
+selects the channel: `stable` or `latest`, which are the same (releases). Turn on
 **Include beta versions** under **Settings → Updates** to also be offered the beta
 builds published by hand from `dev` (pre-release): whichever of the latest beta
 and the latest release is newer.
@@ -157,11 +157,15 @@ characters, login is rate-limited per client IP (the lockout is persisted, so
 restarting the stack doesn't clear it), and accounts can require a TOTP second
 factor.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Pull requests target `dev`. Bugs and
+ideas go in the [issues](https://github.com/acebmxer/beacon_pxe/issues); to
+report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Beacon's code is [MIT](LICENSE). Bundled components (dnsmasq, samba, iPXE,
 wimboot, …) keep their own licenses — see
-[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Contributions welcome: open
-pull requests against the `dev` branch, not `main`, and add user-facing changes
-to the **Unreleased** section of [CHANGELOG.md](CHANGELOG.md). See
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

@@ -160,6 +160,27 @@ def test_stable_is_offered_a_newer_release(db, updates, github):
     assert get_setting(db, "update_available_version") == "0.8.0"
 
 
+def test_latest_is_offered_releases_by_version_like_stable(db, updates, github, monkeypatch):
+    monkeypatch.setattr(app_config, "BEACON_TAG", "latest")
+    github["running"]("0.7.2", "sha256:old")
+    assert updates.check_for_updates() is True
+    assert get_setting(db, "update_available_version") == "0.8.0"
+    assert updates.target_channel(db) == "latest"
+    # A beta newer than the latest release is not moved back to it.
+    github["running"]("0.8.1-beta.1", _BETA_080_6)
+    assert updates.check_for_updates() is False
+
+
+def test_main_branch_build_from_latest_is_offered_the_release(db, updates, github, monkeypatch):
+    # What :latest held up to v0.9.0: no version to compare, so by digest.
+    monkeypatch.setattr(app_config, "BEACON_TAG", "latest")
+    monkeypatch.setattr(updates, "_ghcr_latest_digest", {"latest": _STABLE_080}.get)
+    github["running"]("main", "sha256:main-build")
+    assert updates.check_for_updates() is True
+    github["running"]("0.8.0", _STABLE_080)
+    assert updates.check_for_updates() is False
+
+
 def test_stale_offer_retracted_once_that_version_runs(db, updates, github):
     github["running"]("0.8.0-beta.6", _BETA_080_6)
     updates.set_beta(db, True)

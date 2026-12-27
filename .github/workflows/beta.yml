@@ -1,0 +1,33 @@
+name: Publish beta (dev channel)
+
+run-name: ${{ inputs.description }}
+
+# Run by hand from the Actions tab (Actions -> Publish beta -> Run workflow)
+# with the `dev` branch selected and the beta's name as the title, such as
+# v0.9.1-beta.2. The build itself is publish.yml, which also works out the
+# number and stops before building anything if the title is not that name.
+#
+# GitHub lists this button only once the file is also on main. Until then,
+# Publish images run on dev does the same thing.
+on:
+  workflow_dispatch:
+    inputs:
+      description:
+        description: Beta name, shown as the title in the Actions run list (such as v0.9.1-beta.2)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # Stops by itself on any branch but dev.
+  publish:
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      description: ${{ inputs.description }}

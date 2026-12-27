@@ -96,8 +96,8 @@ COMPOSE_PROJECT_DIR = os.environ.get("COMPOSE_PROJECT_DIR", "")
 # Which image tag this deployment tracks — the update channel. Must match the
 # tag docker-compose.yml pulls (both default to "latest") or the update check
 # would watch a different channel than `docker compose pull` installs.
-#   latest -> rolling main branch, moves on every push to main
 #   stable -> release builds only, moves when a v* tag is published
+#   latest -> the same as stable
 #   beta   -> dev branch builds started by hand. Normally reached through the
 #             "Include beta versions" switch in Settings -> Updates rather than
 #             by setting it here; the switch overrides this value.

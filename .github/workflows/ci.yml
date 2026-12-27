@@ -4,9 +4,11 @@ name: CI
 # Python 3.12 matches web/Dockerfile.
 on:
   push:
-    branches: ["**"]
+    branches: [main, dev]
   pull_request:
-    branches: ["**"]
+  workflow_dispatch:
+  # Publish images runs this before it publishes anything.
+  workflow_call:
 
 permissions:
   contents: read
@@ -95,13 +97,13 @@ jobs:
       - name: Build the image
         run: docker build -t beacon-web:ci web
 
-      # Report-only: the open HIGH/CRITICAL findings are in the upstream base
-      # layers (Debian perl, the docker:cli binaries), so a blocking scan would
-      # be red until those images are rebuilt. Set exit-code to "1" to enforce.
+      # A finding that has a fix stops the run. Accepted ones, with the reason,
+      # are in .trivyignore.
       - name: Scan the image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: beacon-web:ci
           severity: HIGH,CRITICAL
-          exit-code: "0"
+          exit-code: "1"
           ignore-unfixed: true
+          trivyignores: .trivyignore

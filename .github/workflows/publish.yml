@@ -2,20 +2,28 @@ name: Publish images
 
 run-name: ${{ inputs.description || github.event.head_commit.message || 'Publish images' }}
 
-# Builds the six Beacon images and pushes them to GitHub Container Registry
-# (ghcr.io/acebmxer/beacon-<service>).
+# Builds the six Beacon images and puts them on GitHub Container Registry
+# (ghcr.io/acebmxer/beacon-<service>), each tested, scanned and signed first.
 #
-#   - push to main            -> :latest (+ :main, :main-<sha>)
-#   - push a tag like v1.2.3  -> :1.2.3, :1.2, :stable
-#   - manual run on dev       -> :beta (+ :dev, :<version>-beta.<n>) and a GitHub
+#   - push a tag like v1.2.3  -> :1.2.3, :1.2, :stable and :latest
+#   - a beta, by hand on dev  -> :beta, :dev, :<version>-beta.<n> and a GitHub
 #                                pre-release v<version>-beta.<n>
-#                                (Actions -> Publish images -> Run workflow)
-#   - manual run on main      -> :latest (+ :main, :main-<sha>)
+#                                (Actions -> Publish beta -> Run workflow, beta.yml)
 #
-# :stable, :latest and :beta are the update channels. :beta moves only when a
-# run is started by hand on dev, so pushing to dev never changes what users who
-# turned on beta updates (Settings -> Updates) are offered. :latest moves on
-# every push to main; :stable only on release tags.
+#   prepare  works out the version and the tags
+#   tests    everything in ci.yml, for this commit
+#   build    makes each image and hands it on as a file, with its digest
+#   scan     looks for known holes in those files
+#   sign     puts them on GHCR without a tag and signs them
+#   tag      gives all six their tags, once every image got this far
+#
+# So no tag ever leads to an image that is untested, unscanned or unsigned, and
+# the six always move together. The digests come from the build and not from the
+# scanner, so a scanner that was taken over cannot swap an image.
+#
+# :stable and :latest are the same: the newest release. :beta moves only when a
+# beta is started by hand, so pushing to dev or main never changes what users
+# are offered (Settings -> Updates).
 #
 # <version> is the number in the VERSION file on the branch. Betas count up per
 # version (v0.7.2-beta.1, .2, ...). Once v<version> is tagged as a release, a beta
@@ -27,35 +35,54 @@ run-name: ${{ inputs.description || github.event.head_commit.message || 'Publish
 
 on:
   push:
-    branches: [main]
     # Beta tags (v0.7.2-beta.1) are pre-releases and must never move :stable.
     tags: ["v*", "!v*-*"]
   workflow_dispatch:
     inputs:
       description:
-        description: Title shown in the Actions run list (optional)
-        required: false
+        description: Title shown in the Actions run list (the beta's name, such as v0.9.1-beta.2)
+        required: true
         type: string
+  # Publish beta (beta.yml) runs this on dev.
+  workflow_call:
+    inputs:
+      description:
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
 
 jobs:
-  # Works out the beta name once, so all six image builds and the pre-release
-  # agree on it. Empty outside a manual run on dev.
+  # Works out the name once, so all six images and the pre-release agree on it.
   prepare:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       beta: ${{ steps.beta.outputs.tag }}
+      version: ${{ steps.tags.outputs.version }}
+      tags: ${{ steps.tags.outputs.tags }}
     steps:
+      - name: Only the dev branch is published by hand
+        if: github.event_name != 'push' && github.ref != 'refs/heads/dev'
+        run: |
+          echo "::error::Run this workflow on the dev branch (it was run on ${GITHUB_REF_NAME})."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Name this beta
         id: beta
-        if: github.ref == 'refs/heads/dev'
+        if: github.event_name != 'push'
+        env:
+          TITLE: ${{ inputs.description }}
         run: |
           version=$(tr -d '[:space:]' < VERSION)
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -68,14 +95,45 @@ jobs:
           fi
           last=$(git ls-remote --tags origin "refs/tags/v$version-beta.*" \
             | sed -n 's|.*-beta\.\([0-9]*\)$|\1|p' | sort -n | tail -1)
-          echo "tag=$version-beta.$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
+          beta="$version-beta.$(( ${last:-0} + 1 ))"
+          # A finished run cannot be renamed, so a wrong title stops here,
+          # before anything is built or released.
+          if [ "$TITLE" != "v$beta" ]; then
+            echo "::error::The title must be v$beta (it was '$TITLE'). Run the workflow again with that title."
+            exit 1
+          fi
+          echo "tag=$beta" >> "$GITHUB_OUTPUT"
+
+      - name: Work out the version and the image tags
+        id: tags
+        env:
+          BETA: ${{ steps.beta.outputs.tag }}
+        run: |
+          if [ -n "$BETA" ]; then
+            version="$BETA"
+            tags="$BETA beta dev"
+          else
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::A release tag must look like v1.2.3, found '$GITHUB_REF_NAME'"
+              exit 1
+            fi
+            tags="$version ${version%.*} stable latest"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
 
   build:
     needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +157,132 @@ jobs:
         # Pinned to a commit SHA (not a mutable tag) so a hijacked tag can't
         # inject a build step. Dependabot (see .github/dependabot.yml) bumps these.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Docker labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/beacon-${{ matrix.name }}
+          flavor: latest=false
+          tags: type=raw,value=${{ needs.prepare.outputs.version }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      # Built without a stored cache: with one, the step that installs the
+      # security fixes would be taken from an earlier build.
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Baked into the image so the web UI can report what is deployed:
+          # "1.2.3" for a release, "1.2.3-beta.1" for a beta. Only the web image
+          # declares these ARGs; the other five ignore them.
+          build-args: |
+            BEACON_VERSION=${{ needs.prepare.outputs.version }}
+            BEACON_COMMIT=${{ github.sha }}
+          # BuildKit's own note about the build is not signed; the sign job
+          # makes one that is.
+          provenance: false
+          outputs: type=oci,dest=image.tar
+
+      - name: Note its digest
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir digest
+          tar -xOf image.tar index.json \
+            | jq -er '.manifests | select(length == 1) | .[0].digest' > "digest/$NAME"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: image-${{ matrix.name }}
+          path: image.tar
+          if-no-files-found: error
+          # It is compressed already.
+          compression-level: 0
+          retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The same scan as in ci.yml, on all six, before anyone can pull them.
+  scan:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [web, nginx, dnsmasq, nfs, smb, reload]
+    steps:
+      # For .trivyignore.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: image-${{ matrix.name }}
+
+      - name: Unpack it
+        run: mkdir image && tar -xf image.tar -C image
+
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          input: image
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+
+  sign:
+    needs: [tests, build, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      # Both for the signature.
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [web, nginx, dnsmasq, nfs, smb, reload]
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/beacon-${{ matrix.name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: image-${{ matrix.name }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest
+
+      - name: See that it is the image that was built
+        id: digest
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir image && tar -xf image.tar -C image
+          digest=$(cat "digest/$NAME")
+          found=$(jq -r '.manifests[].digest' image/index.json)
+          if [ -z "$digest" ] || [ "$found" != "$digest" ]; then
+            echo "::error::This is another image than the one that was built: $found, not $digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
@@ -107,53 +291,56 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/beacon-${{ matrix.name }}
-          tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix={{branch}}-,enable={{is_default_branch}}
-            type=raw,value=latest,enable={{is_default_branch}}
-            # Pre-release channel: manual runs on the dev branch only (dev does
-            # not build on push). Keyed off the ref so it can never be applied
-            # to a main or tag build.
-            type=raw,value=beta,enable=${{ github.ref == 'refs/heads/dev' }}
-            type=raw,value=${{ needs.prepare.outputs.beta || 'unused' }},enable=${{ needs.prepare.outputs.beta != '' }}
-            # Release channel: only ever moves when a v* tag is published, so
-            # deployments running BEACON_TAG=stable are not disturbed by pushes
-            # to main. Explicitly keyed off the tag ref rather than
-            # is_default_branch, whose behaviour on tag pushes is ambiguous.
-            type=raw,value=stable,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+      # Without a tag first: no tag leads to an image that is not signed.
+      - name: Push the image
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: skopeo copy --preserve-digests oci:image "docker://$IMAGE@$DIGEST"
 
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      - name: Sign it
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
-          context: ${{ matrix.context }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # Baked into the image so the web UI can report what is deployed.
-          # meta.outputs.version is the primary tag: "1.2.3" for a v* tag push,
-          # "main" for a main-branch push. Only the web image declares these
-          # ARGs; the other five ignore them. A beta is labelled with its own
-          # number (0.7.2-beta.1) rather than the branch name.
-          build-args: |
-            BEACON_VERSION=${{ needs.prepare.outputs.beta || steps.meta.outputs.version }}
-            BEACON_COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=beacon-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=beacon-${{ matrix.name }}
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.digest.outputs.digest }}
+
+  # One job for all six, after every image is signed, so a failed image never
+  # leaves the stack with tags from two different builds.
+  tag:
+    needs: [prepare, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: digest-*
+          path: digest
+          merge-multiple: true
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Give the images their tags
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAGS: ${{ needs.prepare.outputs.tags }}
+        run: |
+          for name in web nginx dnsmasq nfs smb reload; do
+            image="$REGISTRY/$OWNER/beacon-$name"
+            digest=$(cat "digest/$name")
+            for tag in $TAGS; do
+              skopeo copy --preserve-digests "docker://$image@$digest" "docker://$image:$tag"
+            done
+          done
 
   # A beta is announced as a GitHub pre-release. Created only after every image
-  # is pushed, so the tag never exists for a build that failed.
+  # has its tags, so the release never exists for a build that failed.
   release:
-    needs: [prepare, build]
+    needs: [prepare, tag]
     if: needs.prepare.outputs.beta != ''
     runs-on: ubuntu-latest
     permissions:
@@ -161,6 +348,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Create the pre-release
         env:

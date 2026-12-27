@@ -9,9 +9,8 @@
 # Images are published to GitHub Container Registry (GHCR) and pulled on up.
 # To build locally from source instead, use docker-compose.dev.yml.
 #
-# BEACON_TAG selects the update channel and defaults to "latest" (rolling main
-# branch). Set BEACON_TAG=stable in .env to track tagged releases instead, or
-# BEACON_TAG=beta to track the hand-published dev builds (pre-release testing;
+# BEACON_TAG selects the update channel and defaults to "latest", the newest
+# release ("stable" is the same). Set BEACON_TAG=beta in .env to track the hand-published dev builds (pre-release testing;
 # the "Include beta versions" switch in Settings -> Updates does the same). The
 # web app reads the same variable, so its update check always watches the tag
 # this file pulls.

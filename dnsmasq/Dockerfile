@@ -89,7 +89,9 @@ RUN printf 'include Makefile\nDRIVERS_ipxe := $(filter-out golan,$(DRIVERS_ipxe)
 # shared named volume.
 # ---------------------------------------------------------------------------
 FROM alpine:3.24
-RUN apk add --no-cache dnsmasq
+# Alpine's security fixes for the base packages, on every build rather than
+# whenever the base image is refreshed.
+RUN apk upgrade --no-cache && apk add --no-cache dnsmasq
 # Served as undionly.kpxe so dnsmasq's pxe-service filename is unchanged; the
 # bytes are the native-driver ipxe.pxe build (see stage 1).
 COPY --from=ipxe /ipxe/src/bin/ipxe.pxe             /tftp/undionly.kpxe

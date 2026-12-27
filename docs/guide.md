@@ -62,7 +62,7 @@ what `docker compose pull` installs and what the UI's update check watches:
 | `BEACON_TAG` | Tracks | Updates when |
 | --- | --- | --- |
 | `stable` | tagged releases | a new version is released |
-| `latest` | rolling `main` | any commit merged to `main` |
+| `latest` | the same as `stable` | a new version is released |
 | `beta` | `dev` builds published by hand | a beta is published, or a release newer than the latest beta — pre-release, may be broken |
 
 New installs default to `stable`. Switching channels takes effect on the next
@@ -73,11 +73,19 @@ Rather than editing `.env`, an admin can turn on **Include beta versions** under
 release, whatever `BEACON_TAG` says: `beta` while a beta is ahead of the latest
 release, `stable` once a release has caught up. Released builds are compared by
 version number (a release counts as newer than its own betas), so only a newer
-version is ever offered. Turning it off returns to the `.env` channel; on
-`stable`, a beta newer than the latest release stays installed until a newer
-release is out.
+version is ever offered. Turning it off returns to the `.env` channel; a beta
+newer than the latest release stays installed until a newer release is out.
 It applies to updates started from the UI: a plain `docker compose up -d` on the
 host still uses `BEACON_TAG` from `.env`.
+
+Published images are signed from v0.9.1 on. To check that one was built by this
+repository, with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify oci://ghcr.io/acebmxer/beacon-web:stable --repo acebmxer/beacon_pxe
+```
+
+The other images are `beacon-nginx`, `beacon-dnsmasq`, `beacon-nfs` and `beacon-smb`.
 
 > **Always update the whole stack with `docker compose`, not a per-container UI.**
 > `dnsmasq` and `nfs` run with host networking, which tools like Portainer

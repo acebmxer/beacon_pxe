@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       description:
-        description: 'Name of the new beta: take the newest beta under Releases and add 1 to its last number. A wrong name stops the run and shows the right one.'
+        description: Title shown in the Actions run list
         required: true
         type: string
   # Publish beta (beta.yml) runs this on dev.

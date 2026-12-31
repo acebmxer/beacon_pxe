@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
   # Publish images runs this before it publishes anything.
   workflow_call:
+  # A weakness can become known in a week without changes. Runs on main only.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read

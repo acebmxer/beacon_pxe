@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+# Two runs at once would pick the same beta number.
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
 jobs:
   # Stops by itself on any branch but dev.
   publish:

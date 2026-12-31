@@ -14,3 +14,8 @@ indent_size = 2
 [*.md]
 # Markdown uses trailing double-space for hard line breaks.
 trim_trailing_whitespace = false
+
+[*.{sh,bash,bats}]
+# Read by shfmt.
+switch_case_indent = true
+binary_next_line = true

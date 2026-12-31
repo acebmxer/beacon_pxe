@@ -15,13 +15,13 @@ PID=""
 mtime() { stat -c %Y "$CONF" 2>/dev/null || echo ""; }
 
 start() {
-  dnsmasq --keep-in-foreground --conf-file="$CONF" &
-  PID=$!
+    dnsmasq --keep-in-foreground --conf-file="$CONF" &
+    PID=$!
 }
 
 stop() {
-  kill "$PID" 2>/dev/null || true
-  wait "$PID" 2>/dev/null || true
+    kill "$PID" 2>/dev/null || true
+    wait "$PID" 2>/dev/null || true
 }
 
 trap 'stop; exit 0' TERM INT
@@ -29,21 +29,22 @@ trap 'stop; exit 0' TERM INT
 LAST=$(mtime)
 start
 while true; do
-  # Backgrounded sleep + wait so a docker stop is handled straight away.
-  sleep 3 & wait $! || true
-  if ! kill -0 "$PID" 2>/dev/null; then
-    # dnsmasq exited on its own (bad config, interface gone): exit with its
-    # status so Docker's restart policy brings the container back, as before.
-    rc=0
-    wait "$PID" || rc=$?
-    echo "[dnsmasq] exited with status $rc"
-    exit "$rc"
-  fi
-  NOW=$(mtime)
-  if [ "$NOW" != "$LAST" ]; then
-    echo "[dnsmasq] config changed, restarting dnsmasq"
-    stop
-    LAST="$NOW"
-    start
-  fi
+    # Backgrounded sleep + wait so a docker stop is handled straight away.
+    sleep 3 &
+    wait $! || true
+    if ! kill -0 "$PID" 2>/dev/null; then
+        # dnsmasq exited on its own (bad config, interface gone): exit with its
+        # status so Docker's restart policy brings the container back, as before.
+        rc=0
+        wait "$PID" || rc=$?
+        echo "[dnsmasq] exited with status $rc"
+        exit "$rc"
+    fi
+    NOW=$(mtime)
+    if [ "$NOW" != "$LAST" ]; then
+        echo "[dnsmasq] config changed, restarting dnsmasq"
+        stop
+        LAST="$NOW"
+        start
+    fi
 done

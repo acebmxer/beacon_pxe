@@ -19,3 +19,9 @@ CVE-2026-97048
 CVE-2026-97049
 CVE-2026-97050
 CVE-2026-97053
+
+# "Run as a non-root user", for the Dockerfiles. Root is needed here: web writes to
+# the host's ./data folder and uses the Docker socket for updates (see
+# docker-compose.yml), reload uses that socket too, and the boot services (nginx,
+# dnsmasq, nfs, smb) listen on ports below 1024 or run the kernel's NFS server.
+DS-0002

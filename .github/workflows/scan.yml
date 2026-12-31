@@ -1,0 +1,39 @@
+name: Scan published images
+
+# A hole can become known long after an image was built. This looks again, every day,
+# at the newest release. A run that fails has found one that has a fix: update the
+# package or base image on dev, and publish a new version.
+#
+# GitHub runs a schedule from main only.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    name: Trivy (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [web, nginx, dnsmasq, nfs, smb, reload]
+    steps:
+      # For .trivyignore.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/beacon-${{ matrix.name }}:latest
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          trivyignores: .trivyignore

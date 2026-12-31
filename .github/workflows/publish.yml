@@ -5,7 +5,9 @@ run-name: ${{ inputs.description || github.event.head_commit.message || 'Publish
 # Builds the six Beacon images and puts them on GitHub Container Registry
 # (ghcr.io/acebmxer/beacon-<service>), each tested, scanned and signed first.
 #
-#   - push a tag like v1.2.3  -> :1.2.3, :1.2, :stable and :latest
+#   - publish a release       -> :1.2.3, :1.2, :stable and :latest. draft-release.yml
+#                                makes the draft after a merge into main; publishing
+#                                it creates the tag v1.2.3, which starts this
 #   - a beta, by hand on dev  -> :beta, :dev, :<version>-beta.<n> and a GitHub
 #                                pre-release v<version>-beta.<n>
 #                                (Actions -> Publish beta -> Run workflow, beta.yml)
@@ -358,7 +360,7 @@ jobs:
         run: |
           tag="v$BETA"
           # What is new in this beta is what CHANGELOG.md lists under [Unreleased].
-          unreleased=$(awk '/^## \[Unreleased\]/{f=1; next} /^## \[/{f=0} f' CHANGELOG.md)
+          unreleased=$(.github/scripts/release-notes.sh Unreleased)
           notes=$(printf '%s\n\n%s' "Beta build from the dev branch, for testing before it reaches main. To run it, turn on Include beta versions under Settings -> Updates (image tag :beta, or :$BETA to pin this build)." "$unreleased")
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "$tag" --prerelease --notes "$notes"

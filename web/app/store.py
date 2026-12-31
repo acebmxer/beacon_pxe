@@ -2,8 +2,8 @@
 
 from sqlalchemy.orm import Session
 
-from .models import Setting
 from . import config
+from .models import Setting
 
 
 def strip_control_chars(value: str) -> str:

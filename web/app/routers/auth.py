@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
-from ..db import get_db
 from ..auth import authenticate
+from ..db import get_db
 from ..deps import current_user, render
 from ..models import User
 from ..net import client_ip
-from ..services import ratelimit, totp as totp_svc
+from ..services import ratelimit
+from ..services import totp as totp_svc
 
 router = APIRouter()
 

@@ -9,12 +9,12 @@ temporary SQLite database and stubs out the services that write boot config file
 """
 
 import os
-import pytest
 from pathlib import Path
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from starlette.testclient import TestClient
-
 
 # ---------------------------------------------------------------------------
 # Shared in-memory engine used by the `db` fixture for unit tests.
@@ -76,8 +76,8 @@ def client(tmp_path):
 
     # Re-wire the app's engine and SessionLocal before importing main so that
     # bootstrap.run() and route handlers all land on the same temp DB.
-    import app.db as app_db
     import app.config as app_config
+    import app.db as app_db
 
     orig_engine = app_db.engine
     orig_session = app_db.SessionLocal

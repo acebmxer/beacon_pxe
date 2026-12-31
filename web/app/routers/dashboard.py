@@ -1,6 +1,6 @@
 """Dashboard / home with a status overview and live system stats."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import require_admin, require_user, render
+from ..deps import render, require_admin, require_user
 from ..models import BootEvent, Image, SeenClient, User
 from ..services import clients, metrics
 from ..store import all_settings
@@ -46,7 +46,7 @@ def stats(user: User = Depends(require_user), db: Session = Depends(get_db)):
     # the boot events refresh both. Bounded to the last week so the poll stays
     # cheap as the all-time BootEvent history grows; asc order => newest wins.
     # Naive UTC to match how created_at is stored (SQLite drops the tzinfo).
-    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+    since = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=7)
     boot_events = db.execute(
         select(BootEvent.mac, BootEvent.ip, BootEvent.created_at)
         .where(BootEvent.mac != "", BootEvent.created_at >= since)

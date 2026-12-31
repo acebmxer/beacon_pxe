@@ -9,10 +9,10 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from ..db import SessionLocal
-from ..models import User, Setting
-from ..auth import hash_password, verify_password
 from .. import config
+from ..auth import hash_password, verify_password
+from ..db import SessionLocal
+from ..models import Setting, User
 from . import dnsmasq, images, ipxe
 
 log = logging.getLogger("beacon.bootstrap")

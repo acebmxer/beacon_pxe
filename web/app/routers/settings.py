@@ -9,14 +9,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, Up
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from ..db import get_db
 from .. import config
-from ..deps import require_admin, require_user, render
+from ..db import get_db
+from ..deps import render, require_admin, require_user
 from ..models import User
-from ..store import all_settings, set_setting, strip_control_chars
 from ..services import dnsmasq, ipxe
 from ..services import images as image_svc
 from ..services import restore as restore_svc
+from ..store import all_settings, set_setting, strip_control_chars
 
 router = APIRouter()
 

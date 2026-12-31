@@ -14,7 +14,7 @@ recording, so throttling or a bad id never stops a boot.
 import logging
 import random
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
@@ -78,7 +78,7 @@ def track_menu(request: Request):
         row = db.get(SeenClient, mac)
         if row is not None:
             row.ip = ip[:64]
-            row.last_seen = datetime.now(timezone.utc)
+            row.last_seen = datetime.now(UTC)
         else:
             if (db.scalar(select(func.count(SeenClient.mac))) or 0) >= _MAX_SEEN:
                 oldest = db.scalar(select(SeenClient.mac).order_by(SeenClient.last_seen).limit(1))

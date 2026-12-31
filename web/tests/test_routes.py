@@ -9,9 +9,9 @@ import pytest
 from sqlalchemy import select
 from starlette.testclient import TestClient
 
-from app.auth import hash_password
-from app.models import Image, User, BootEvent, SeenClient, Setting
 import app.db as app_db
+from app.auth import hash_password
+from app.models import BootEvent, Image, SeenClient, Setting, User
 
 
 def _session():

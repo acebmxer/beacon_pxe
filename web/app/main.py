@@ -13,12 +13,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import config, net
-from .db import init_db, SessionLocal
+from .db import SessionLocal, init_db
 from .deps import RedirectException, _user_by_token
-from .store import get_setting
+from .routers import auth, dashboard, drivers, images, settings, setup, track, updates, users
 from .services import bootstrap
-from .routers import auth, dashboard, settings, images, drivers, users, setup, track, updates
 from .services import updates as update_svc
+from .store import get_setting
 
 
 class _JsonFormatter(logging.Formatter):
@@ -76,6 +76,7 @@ async def _redirect_handler(request: Request, exc: RedirectException):
 def healthz():
     """Liveness probe: verifies the process is up and the DB is reachable."""
     from sqlalchemy import text as _text
+
     from .db import engine as _engine
 
     try:

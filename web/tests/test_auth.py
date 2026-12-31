@@ -2,10 +2,10 @@
 
 import pytest
 
-from app.auth import authenticate, hash_password, verify_password, password_error
-from app.models import User, Setting
-from app.store import get_setting, set_setting, all_settings
 from app import config
+from app.auth import authenticate, hash_password, password_error, verify_password
+from app.models import Setting, User
+from app.store import all_settings, get_setting, set_setting
 
 
 class TestPasswordValidation:

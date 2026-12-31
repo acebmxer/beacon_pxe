@@ -92,7 +92,7 @@ reboot
 
 :exit_ipxe
 exit
-"""
+"""  # noqa: E501
 
 _MENU_FOOTER_NO_TIMEOUT = """item --gap -- ----------------------------------------------------------------
 item shell        iPXE shell
@@ -110,7 +110,7 @@ reboot
 
 :exit_ipxe
 exit
-"""
+"""  # noqa: E501
 
 
 def _track(tag: str, img: Image, base_url: str) -> str:

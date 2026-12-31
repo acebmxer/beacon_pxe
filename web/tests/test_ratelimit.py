@@ -1,6 +1,7 @@
 """Tests for the DB-backed login rate limiter."""
 
 import time
+
 import pytest
 
 from app.models import LoginLockout

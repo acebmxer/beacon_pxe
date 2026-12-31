@@ -1,7 +1,8 @@
 """Tests for services.ipxe — boot menu script generation."""
 
-import pytest
 from unittest.mock import patch
+
+import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Image, Setting

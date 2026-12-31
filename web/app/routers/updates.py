@@ -2,17 +2,17 @@
 
 import threading
 
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
 from ..deps import require_admin
 from ..models import User
-from ..store import get_setting
 from ..services import updates as update_svc
+from ..store import get_setting
 
 router = APIRouter()
 

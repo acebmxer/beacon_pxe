@@ -9,11 +9,11 @@ import urllib.error
 import pytest
 from sqlalchemy import select
 
+import app.db as app_db
 from app import config
 from app.models import Image
 from app.services import images as image_svc
 from app.services import netboot
-import app.db as app_db
 
 from .test_routes import _login
 
@@ -394,7 +394,7 @@ class TestLive:
         listing = {
             "current-live/amd64/iso-hybrid/": '<a href="debian-live-13.7.0-amd64-kde.iso">x</a>',
             "archive/": '<a href="15.1.0-live/">x</a>',
-            "archive/15.1.0-live/amd64/iso-hybrid/": '<a href="debian-live-15.1.0-amd64-kde.iso">x</a>',
+            "archive/15.1.0-live/amd64/iso-hybrid/": '<a href="debian-live-15.1.0-amd64-kde.iso">x</a>',  # noqa: E501
         }
 
         def fake(req, **k):
@@ -697,7 +697,7 @@ MAGEIA = {
 ARCHIVE_ENTRY = {
     "name": "My Debian",
     "default_mirror": "http://mirror.lan/debian",
-    "archive_url": "{mirror}/dists/{version}/main/installer-amd64/current/images/netboot/netboot.tar.gz",
+    "archive_url": "{mirror}/dists/{version}/main/installer-amd64/current/images/netboot/netboot.tar.gz",  # noqa: E501
     "kernel_member": "./debian-installer/amd64/linux",
     "initrd_member": "debian-installer/amd64/initrd.gz",
     "boot_args": "mirror/country=manual mirror/http/hostname={mirror_host}",
@@ -2084,20 +2084,20 @@ class TestCurrentBuild:
     (texts copied from the real mirrors)."""
 
     PAGES = {
-        "https://deb.debian.org/debian/dists/trixie/Release": "Origin: Debian\nVersion: 13.7\nCodename: trixie\n",
-        "https://deb.debian.org/debian/dists/forky/Release": "Origin: Debian\nSuite: testing\nCodename: forky\n",
+        "https://deb.debian.org/debian/dists/trixie/Release": "Origin: Debian\nVersion: 13.7\nCodename: trixie\n",  # noqa: E501
+        "https://deb.debian.org/debian/dists/forky/Release": "Origin: Debian\nSuite: testing\nCodename: forky\n",  # noqa: E501
         "https://releases.ubuntu.com/26.04/": '<a href="ubuntu-26.04-desktop-amd64.iso">x</a>'
         '<a href="ubuntu-26.04.1-desktop-amd64.iso">x</a>'
         '<a href="ubuntu-26.04.1-netboot-amd64.tar.gz">x</a>',
-        "https://dl.rockylinux.org/pub/rocky/": '<a href="10.0/">10.0/</a><a href="10.1/">10.1/</a><a href="10.2/">10.2/</a>'
+        "https://dl.rockylinux.org/pub/rocky/": '<a href="10.0/">10.0/</a><a href="10.1/">10.1/</a><a href="10.2/">10.2/</a>'  # noqa: E501
         '<a href="9.6/">9.6/</a><a href="10/">10/</a>',
         "https://mirror.stream.centos.org/10-stream/COMPOSE_ID": "CentOS-Stream-10-20261013.0\n",
-        "https://download.opensuse.org/tumbleweed/repo/oss/media.1/products": "/ openSUSE 20261016-1\n",
-        "https://http.kali.org/kali/dists/kali-rolling/Release": "Origin: Kali\nCodename: kali-rolling\nDate: Fri, 16 Oct 2026 00:06:16 UTC\n",
-        "https://geo.mirror.pkgbuild.com/iso/latest/": '<a href="archlinux-2026.10.01-x86_64.iso">x</a>',
-        "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/": '<a href="alpine-netboot-3.22.5-x86_64.tar.gz">x</a>'
+        "https://download.opensuse.org/tumbleweed/repo/oss/media.1/products": "/ openSUSE 20261016-1\n",  # noqa: E501
+        "https://http.kali.org/kali/dists/kali-rolling/Release": "Origin: Kali\nCodename: kali-rolling\nDate: Fri, 16 Oct 2026 00:06:16 UTC\n",  # noqa: E501
+        "https://geo.mirror.pkgbuild.com/iso/latest/": '<a href="archlinux-2026.10.01-x86_64.iso">x</a>',  # noqa: E501
+        "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/": '<a href="alpine-netboot-3.22.5-x86_64.tar.gz">x</a>'  # noqa: E501
         '<a href="alpine-netboot-3.22.6-x86_64.tar.gz">x</a>',
-        "https://updates.xcp-ng.org/netinstall/8.3/.treeinfo": "[platform]\nname = XCP\nversion = 3.4.0\n\n[branding]\nname = XCP-ng\n"
+        "https://updates.xcp-ng.org/netinstall/8.3/.treeinfo": "[platform]\nname = XCP\nversion = 3.4.0\n\n[branding]\nname = XCP-ng\n"  # noqa: E501
         "version = 8.3.0\n",
     }
 

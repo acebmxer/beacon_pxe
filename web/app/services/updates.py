@@ -33,11 +33,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+from .. import config
 from ..db import SessionLocal
 from ..store import get_setting, set_setting
-from .. import config
 
 log = logging.getLogger(__name__)
 
@@ -212,7 +212,7 @@ def _set_result(db, value: str) -> None:
     it a completed update reports "services are restarting" forever.
     """
     set_setting(db, "update_last_result", value)
-    set_setting(db, "update_last_result_at", datetime.now(timezone.utc).isoformat())
+    set_setting(db, "update_last_result_at", datetime.now(UTC).isoformat())
 
 
 def current_result(db) -> str:
@@ -230,7 +230,7 @@ def current_result(db) -> str:
     if not stamped:
         return ""
     try:
-        age = (datetime.now(timezone.utc) - datetime.fromisoformat(stamped)).total_seconds()
+        age = (datetime.now(UTC) - datetime.fromisoformat(stamped)).total_seconds()
     except ValueError:
         return ""
     return result if age < _SUCCESS_TTL else ""
@@ -353,7 +353,7 @@ def check_for_updates() -> bool:
     """Query GitHub/GHCR and record result in DB. Returns True if an update is available."""
     db = SessionLocal()
     try:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         set_setting(db, "update_last_checked", now)
 
         include_betas = _include_betas(db)
@@ -572,7 +572,7 @@ def reap_stalled_update(db) -> None:
     if not started:
         return
     try:
-        age = (datetime.now(timezone.utc) - datetime.fromisoformat(started)).total_seconds()
+        age = (datetime.now(UTC) - datetime.fromisoformat(started)).total_seconds()
     except ValueError:
         return
     if age < _RECREATE_TIMEOUT:
@@ -602,7 +602,7 @@ def run_update() -> None:
     db = SessionLocal()
     try:
         set_setting(db, "update_in_progress", "1")
-        set_setting(db, "update_started_at", datetime.now(timezone.utc).isoformat())
+        set_setting(db, "update_started_at", datetime.now(UTC).isoformat())
         _set_result(db, "")
 
         channel = target_channel(db)

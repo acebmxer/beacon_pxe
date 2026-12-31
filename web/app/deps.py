@@ -1,11 +1,11 @@
 """Auth dependencies and shared template context."""
 
+from pathlib import Path
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-from pathlib import Path
 
 from .db import get_db
 from .models import User

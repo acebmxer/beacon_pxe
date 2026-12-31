@@ -204,14 +204,14 @@ def extract_zip(src: Path, dest: Path) -> int:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info) as fsrc, open(out, "wb") as fdst:
                     shutil.copyfileobj(fsrc, fdst, 1024 * 1024)
-            except (NotADirectoryError, IsADirectoryError, FileExistsError):
+            except (NotADirectoryError, IsADirectoryError, FileExistsError) as err:
                 # A non-empty file and a directory claiming the same name: the
                 # archive contradicts itself; refuse it with a reason instead
                 # of surfacing a 500.
                 raise DriverError(
                     "Archive contains entries that conflict with "
                     "each other; refusing to extract it."
-                )
+                ) from err
             written += 1
     if not written:
         raise DriverError("Archive contained no usable files.")
@@ -317,11 +317,11 @@ def _download(url: str, dest: Path, referer: str = "") -> str:
             f"Download failed ({getattr(exc, 'reason', exc)}). The Beacon host "
             "needs internet access to fetch drivers — on an offline network, "
             "download the package elsewhere and upload it here instead."
-        )
-    except TimeoutError:
+        ) from exc
+    except TimeoutError as err:
         raise DriverError(
             "Download timed out. Check the Beacon host's internet access and try again."
-        )
+        ) from err
     return digest.hexdigest()
 
 
@@ -339,7 +339,9 @@ def _extract_archive(archive: Path, dest: Path) -> None:
             ["7z", "x", "-y", f"-o{dest}", str(archive)], check=True, capture_output=True, text=True
         )
     except subprocess.CalledProcessError as exc:
-        raise DriverError(f"Could not unpack the downloaded driver package: {exc.stderr or exc}")
+        raise DriverError(
+            f"Could not unpack the downloaded driver package: {exc.stderr or exc}"
+        ) from exc
 
 
 def _extract_zip_subset(archive: Path, dest: Path, prefixes: list[str]) -> int:

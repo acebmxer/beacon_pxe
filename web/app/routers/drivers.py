@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..deps import require_admin, require_user, render
+from ..deps import render, require_admin, require_user
 from ..models import User
 from ..services import drivers as driver_svc
 from ..services import images as images_svc

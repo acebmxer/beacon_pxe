@@ -557,16 +557,19 @@ def page_catalog(db=None) -> list[dict]:
     with ThreadPoolExecutor(max_workers=8) as pool:
         pending = pool.map(_cached_prereleases, distros)
         founds = list(pool.map(_cached_discovery, distros))
-        out = [with_discovered(d, found) if found else d for d, found in zip(distros, founds)]
+        out = [
+            with_discovered(d, found) if found else d
+            for d, found in zip(distros, founds, strict=False)
+        ]
         wanted = [(d, rid) for d in out if d.get("current_build") for rid in _release_ids(d)]
         found = pool.map(lambda job: _cached_build(*job), wanted)
         builds: dict[str, dict[str, str]] = {}
-        for (d, rid), build in zip(wanted, found):
+        for (d, rid), build in zip(wanted, found, strict=False):
             if build:
                 builds.setdefault(d["id"], {})[rid] = build
         pres = list(pending)
     out = [with_builds(d, builds[d["id"]]) if d["id"] in builds else d for d in out]
-    out = [with_prereleases(d, p) if p else d for d, p in zip(out, pres)]
+    out = [with_prereleases(d, p) if p else d for d, p in zip(out, pres, strict=False)]
     out += custom_entries(db) if db is not None else []
     if db is not None and not show_eol(db):
         out = [_without(d, "ended") for d in out]
@@ -1065,7 +1068,7 @@ def _read_listing(base_url: str, timeout: int = 30) -> str:
         raise NetbootError(
             f"Could not read {base_url}/ ({getattr(exc, 'reason', exc)}). "
             "Check the mirror and the Beacon host's internet access."
-        )
+        ) from exc
 
 
 def resolve_live_iso_url(live: dict, base_url: str, flavour: str, version: str = "") -> str:
@@ -1146,7 +1149,7 @@ def download(url: str, dest: Path, max_bytes: int = ARCHIVE_MAX_BYTES) -> None:
                 raise NetbootError(
                     f"Download failed: the server answered {exc.code} "
                     f"for {url}. Check the release name and mirror."
-                )
+                ) from exc
             except (
                 urllib.error.URLError,
                 TimeoutError,
@@ -1161,17 +1164,17 @@ def download(url: str, dest: Path, max_bytes: int = ARCHIVE_MAX_BYTES) -> None:
                         raise NetbootError(
                             f"Download timed out ({DOWNLOAD_ATTEMPTS} tries). Check the "
                             "Beacon host's internet access and try again."
-                        )
+                        ) from exc
                     if isinstance(exc, urllib.error.URLError):
                         raise NetbootError(
                             f"Download failed ({getattr(exc, 'reason', exc)}). "
                             "The Beacon host needs internet access, or upload "
                             "the archive instead."
-                        )
+                        ) from exc
                     raise NetbootError(
                         f"Download failed: the connection to {url} kept "
                         f"dropping ({DOWNLOAD_ATTEMPTS} tries)."
-                    )
+                    ) from exc
                 log.info(
                     "Download of %s interrupted at %d bytes (%s); trying again", url, size, exc
                 )
@@ -1275,7 +1278,7 @@ def extract_boot_files(
                             out.write(chunk)
                     found.add(name)
     except (tarfile.TarError, OSError) as exc:
-        raise NetbootError(f"Could not read the archive: {exc}")
+        raise NetbootError(f"Could not read the archive: {exc}") from exc
     missing = set(wanted) - found
     if missing:
         raise NetbootError(
@@ -1338,8 +1341,8 @@ def _template_fields(value: str, label: str, allowed: tuple[str, ...]) -> set[st
     braces = "Write a literal { or } as {{ or }} (an iPXE variable is ${{name}})."
     try:
         parsed = list(string.Formatter().parse(value))
-    except ValueError:
-        raise NetbootError(f"{label} has an unmatched {{ or }}. {braces}")
+    except ValueError as err:
+        raise NetbootError(f"{label} has an unmatched {{ or }}. {braces}") from err
     used = set()
     for _, field, spec, conversion in parsed:
         if field is None:
@@ -1397,7 +1400,7 @@ def _entry_releases(value, name: str) -> list[dict]:
         try:
             rid = validate_release(str(item.get("id", "")))
         except NetbootError as e:
-            raise NetbootError(f"Release '{item.get('id', '')}': {e}")
+            raise NetbootError(f"Release '{item.get('id', '')}': {e}") from e
         if rid.lower() in seen:
             raise NetbootError(f"Release '{rid}' is listed twice.")
         seen.add(rid.lower())
@@ -1418,8 +1421,10 @@ def _entry_releases(value, name: str) -> list[dict]:
         if eol not in (None, ""):
             try:
                 datetime.date.fromisoformat(str(eol))
-            except ValueError:
-                raise NetbootError(f"Release '{rid}': eol must be a date such as 2030-06-30.")
+            except ValueError as err:
+                raise NetbootError(
+                    f"Release '{rid}': eol must be a date such as 2030-06-30."
+                ) from err
             rel["eol"] = str(eol)
         if item.get("default") not in (None, False, True):
             raise NetbootError(f"Release '{rid}': default must be true or false.")
@@ -1461,7 +1466,7 @@ def validate_entry(raw) -> dict:
     try:
         mirror = validate_mirror(_entry_text(raw, "default_mirror", 255))
     except NetbootError as e:
-        raise NetbootError(f"Default mirror: {e}")
+        raise NetbootError(f"Default mirror: {e}") from e
     entry = {"id": entry_id, "name": name, "default_mirror": mirror}
     archive = _entry_text(raw, "archive_url", 512, required=False)
     kernel_url = _entry_text(raw, "kernel_url", 512, required=False)
@@ -1502,11 +1507,11 @@ def validate_entry(raw) -> dict:
         for key in url_keys:
             try:
                 validate_source_url(entry[key].format(mirror=mirror, version=rel["id"]))
-            except NetbootError:
+            except NetbootError as err:
                 raise NetbootError(
                     f"{_ENTRY_FIELDS[key]} does not give an http:// or "
                     f"https:// URL for release {rel['id']}."
-                )
+                ) from err
         if len(boot_args(entry, mirror, rel["id"])) > 2048:
             raise NetbootError("Kernel arguments are longer than 2048 characters once filled in.")
     return entry
@@ -1614,8 +1619,8 @@ def parse_import(text: str) -> list[dict]:
         # Very deeply nested JSON ([[[[...) exhausts the parser's recursion
         # limit instead of raising ValueError.
         if isinstance(e, RecursionError):
-            raise NetbootError("The file is not valid JSON (it is nested too deeply).")
-        raise NetbootError(f"The file is not valid JSON ({e}).")
+            raise NetbootError("The file is not valid JSON (it is nested too deeply).") from e
+        raise NetbootError(f"The file is not valid JSON ({e}).") from e
     if isinstance(data, dict) and "distros" in data:
         items = data["distros"]
     elif isinstance(data, dict):
@@ -1691,7 +1696,7 @@ def preview_entry(entry: dict) -> list[dict]:
     ]
     urls = [url for row in rows for _, url in row["files"]]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        checks = dict(zip(urls, pool.map(check_url, urls)))
+        checks = dict(zip(urls, pool.map(check_url, urls), strict=False))
     for row in rows:
         row["files"] = [
             {"label": label, "url": url, "check": checks[url]} for label, url in row["files"]

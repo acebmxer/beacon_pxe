@@ -1,7 +1,7 @@
 """SQLAlchemy engine/session setup (SQLite)."""
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from . import config
 

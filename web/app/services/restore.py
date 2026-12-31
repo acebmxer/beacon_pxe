@@ -39,7 +39,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import config
@@ -139,8 +139,8 @@ def inspect_backup(path: Path) -> dict:
     """
     try:
         size = path.stat().st_size
-    except OSError:
-        raise RestoreError("The uploaded file could not be read.")
+    except OSError as err:
+        raise RestoreError("The uploaded file could not be read.") from err
 
     if size == 0:
         raise RestoreError("The uploaded file is empty.")
@@ -154,8 +154,8 @@ def inspect_backup(path: Path) -> dict:
 
     try:
         conn = _connect_ro(path)
-    except sqlite3.Error:
-        raise RestoreError("The file is not a readable SQLite database.")
+    except sqlite3.Error as err:
+        raise RestoreError("The file is not a readable SQLite database.") from err
 
     try:
         # A truncated or partially written download opens fine and only fails
@@ -218,7 +218,7 @@ def inspect_backup(path: Path) -> dict:
         if "boot_events" in present:
             events = conn.execute("SELECT COUNT(*) FROM boot_events").fetchone()[0]
     except sqlite3.DatabaseError as exc:
-        raise RestoreError(f"The database could not be read: {exc}")
+        raise RestoreError(f"The database could not be read: {exc}") from exc
     finally:
         conn.close()
 
@@ -391,7 +391,7 @@ def _rewrite_staged(path: Path, overrides: dict[str, str], notice: str, level: s
             for key, value in (
                 (_NOTICE_KEY, notice),
                 (_NOTICE_LEVEL_KEY, level),
-                (_NOTICE_AT_KEY, datetime.now(timezone.utc).isoformat()),
+                (_NOTICE_AT_KEY, datetime.now(UTC).isoformat()),
             ):
                 conn.execute(
                     "INSERT INTO settings (key, value) VALUES (?, ?) "

@@ -14,9 +14,9 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .. import config
 from ..db import SessionLocal
 from ..models import Image
-from .. import config
 from ..store import all_settings
 from . import ipxe, netboot
 
@@ -417,7 +417,8 @@ def _extract_xcpng_repo(iso: Path, members: list[str], dest: Path) -> None:
 def _xcpng_repo_message(server_ip: str, image_id: int) -> str:
     """What the Images page says about a full ISO: the source to pick and the
     address to enter in the installer (neither can be pre-filled)."""
-    url = f"http://{server_ip or '<Beacon server IP>'}/{EXTRACT_SUBDIR}/{image_id}/{XCPNG_REPO_SUBDIR}"
+    host = server_ip or "<Beacon server IP>"
+    url = f"http://{host}/{EXTRACT_SUBDIR}/{image_id}/{XCPNG_REPO_SUBDIR}"
     return (
         "Extracted Xen multiboot + built UEFI GRUB chainloader; installs from the "
         "packages in this ISO. In the installer choose HTTP or FTP (not Local "
@@ -1104,7 +1105,7 @@ def _process_netboot(db, img: Image) -> None:
                     except subprocess.CalledProcessError as e:
                         raise netboot.NetbootError(
                             f"Live filesystem extraction failed: {e.stderr or e}"
-                        )
+                        ) from e
                 # Everything needed is extracted; the ISO is only kept by ISO images.
                 archive.unlink(missing_ok=True)
             else:
@@ -1220,7 +1221,7 @@ def _extract_live_files(iso: Path, live: dict, dest_dir: Path) -> None:
             if extra["member"] in listed:
                 _extract_one(iso, listed[extra["member"]], dest_dir / extra["dest"])
     except subprocess.CalledProcessError as e:
-        raise netboot.NetbootError(f"Could not read the live ISO: {e.stderr or e}")
+        raise netboot.NetbootError(f"Could not read the live ISO: {e.stderr or e}") from e
 
 
 def process_image(image_id: int) -> None:

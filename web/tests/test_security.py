@@ -28,7 +28,6 @@ from app.services import images as image_svc
 from tests.test_restore import _make_backup
 from tests.test_routes import _login, _seed_admin, _seed_image, _session
 
-
 # ---------------------------------------------------------------------------
 # ISO member names are never read as command-line options
 # ---------------------------------------------------------------------------

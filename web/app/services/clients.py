@@ -13,7 +13,7 @@ last slice of a log on each poll is cheap and stateless.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .. import config
 
@@ -180,7 +180,7 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
             continue
         mac = mac.lower()
         if when.tzinfo is not None:  # stored UTC; compare naive-to-naive
-            when = when.astimezone(timezone.utc).replace(tzinfo=None)
+            when = when.astimezone(UTC).replace(tzinfo=None)
         c = clients.setdefault(
             mac,
             {
@@ -205,7 +205,7 @@ def recent(limit: int = 25, boot_events=None) -> list[dict]:
     now = datetime.now()
     for c in rows:
         ls = c["last_seen"]
-        c["last_seen_iso"] = ls.replace(tzinfo=timezone.utc).isoformat() if ls else ""
+        c["last_seen_iso"] = ls.replace(tzinfo=UTC).isoformat() if ls else ""
         c["ago"] = _humanize(now - ls) if ls else "—"
     return rows
 

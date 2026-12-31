@@ -7,9 +7,9 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..auth import get_user_by_name, hash_password, password_error, verify_password
 from ..db import get_db
-from ..auth import hash_password, verify_password, get_user_by_name, password_error
-from ..deps import require_admin, require_user, render
+from ..deps import render, require_admin, require_user
 from ..models import User
 from ..services import bootstrap
 from ..services import totp as totp_svc

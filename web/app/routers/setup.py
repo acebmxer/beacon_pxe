@@ -5,11 +5,11 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import require_admin, render
+from ..deps import render, require_admin
 from ..models import User
-from ..store import all_settings, set_setting, strip_control_chars
 from ..services import dnsmasq, ipxe
 from ..services import images as image_svc
+from ..store import all_settings, set_setting, strip_control_chars
 
 router = APIRouter()
 

@@ -13,11 +13,11 @@ import pytest
 from sqlalchemy import select
 from starlette.testclient import TestClient
 
+import app.config as app_config
+import app.db as app_db
 from app.auth import hash_password
 from app.models import Setting, User
 from app.services import hostinfo, restore
-import app.config as app_config
-import app.db as app_db
 
 
 # ---------------------------------------------------------------------------

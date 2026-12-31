@@ -5,14 +5,14 @@ import asyncio
 import json
 import re
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request, UploadFile, File
-from starlette.concurrency import run_in_threadpool
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from ..db import get_db, SessionLocal
-from ..deps import require_admin, require_user, render
+from ..db import SessionLocal, get_db
+from ..deps import render, require_admin, require_user
 from ..models import Image, User
 from ..services import images as image_svc
 from ..services import ipxe
@@ -375,7 +375,7 @@ async def add_netboot(
                 if found:
                     release, number = found["codename"], found["number"]
                 elif entry.get("number_lookup") and re.fullmatch(
-                    r"(?i)(%s\s+)?[0-9]{1,3}" % re.escape(entry["name"]), release
+                    rf"(?i)({re.escape(entry['name'])}\s+)?[0-9]{{1,3}}", release
                 ):
                     raise netboot_svc.NetbootError(
                         f"No release numbered {release} was found on {mirror}. "
@@ -719,7 +719,7 @@ async def import_entries(
                 "content": content,
                 "entries": [
                     {"entry": e, "rows": p, "replaces": e["id"] in existing}
-                    for e, p in zip(entries, previews)
+                    for e, p in zip(entries, previews, strict=False)
                 ],
             },
         )

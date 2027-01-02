@@ -18,7 +18,7 @@
 [![Security: Trivy](https://img.shields.io/badge/security-trivy%20scanned-1904DA?logo=aqua&logoColor=white)](https://github.com/acebmxer/beacon_pxe/actions/workflows/ci.yml)
 [![PXE: BIOS + UEFI](https://img.shields.io/badge/pxe-BIOS%20%2B%20UEFI-informational)](#dhcp-modes)
 
-**Website:** [beaconpxe.pozzatech.com](https://beaconpxe.pozzatech.com/)
+**Website:** [beacon-pxe.com](https://beacon-pxe.com/)
 
 A self-hosted PXE/iPXE boot server with a login-protected web console. It
 netboots **BIOS and UEFI** clients from a single menu, turns uploaded **ISOs**
